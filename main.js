@@ -76,6 +76,19 @@ function loadSettings() {
       }
       delete settings.encryptedTokens;
     }
+
+    // Safety: Always start in clickable, interactive Desktop window mode on launch
+    settings.mode = "desktop";
+    settings.clickThrough = false;
+
+    // Permanent Pro License Auto-Recovery (Never lose VIP/License key)
+    const vault = readHardwareVault();
+    if ((vault && vault.isPro) || settings.isPro || verifyLicenseKey(settings.licenseKey)) {
+      settings.isPro = true;
+      if (!settings.licenseKey && vault?.licenseKey) {
+        settings.licenseKey = vault.licenseKey;
+      }
+    }
   } catch (err) {
     console.error("Error loading settings:", err);
   }
