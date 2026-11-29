@@ -1093,14 +1093,16 @@ function setupEventListeners() {
     btnCheckUpdate.onclick = async () => {
       btnCheckUpdate.textContent = "Checking...";
       btnCheckUpdate.disabled = true;
+      if (updateStatusText) updateStatusText.textContent = "Connecting to update server...";
       try {
         const res = await window.lumen.checkForUpdates();
-        if (res.dev) {
-          updateStatusText.textContent = "Development build (updates run in packaged app)";
-          toast("Dev build: Auto-updater runs when packaged");
+        if (res && res.available) {
+          toast(`Update v${res.version} is available!`);
+        } else if (res && !res.available && res.version) {
+          toast(`LUMEN is up to date (v${res.version})`);
         }
       } catch (err) {
-        updateStatusText.textContent = err.message;
+        if (updateStatusText) updateStatusText.textContent = err.message;
       } finally {
         setTimeout(() => {
           btnCheckUpdate.textContent = "Check for Updates";
@@ -1112,7 +1114,11 @@ function setupEventListeners() {
 
   if (btnInstallUpdate) {
     btnInstallUpdate.onclick = () => {
-      window.lumen.installUpdate();
+      if (btnInstallUpdate.dataset.action === "download-dmg" && btnInstallUpdate.dataset.url) {
+        window.lumen.openExternal(btnInstallUpdate.dataset.url);
+      } else {
+        window.lumen.installUpdate();
+      }
     };
   }
 
@@ -1122,9 +1128,22 @@ function setupEventListeners() {
     if (data.status === "checking") {
       updateStatusText.textContent = "Checking for new updates...";
     } else if (data.status === "available") {
-      updateStatusText.textContent = `Update v${data.version} available! Downloading...`;
-      if (updateProgressBar) updateProgressBar.style.display = "block";
-      toast(`Update v${data.version} available! Downloading...`);
+      const isMac = data.isMac || (window.lumen.getPlatform && window.lumen.getPlatform() === "darwin");
+      if (isMac) {
+        updateStatusText.textContent = `Update v${data.version} available! Click below to download DMG:`;
+        if (btnInstallUpdate) {
+          btnInstallUpdate.textContent = `Download Mac DMG (v${data.version}) ↗`;
+          btnInstallUpdate.dataset.action = "download-dmg";
+          btnInstallUpdate.dataset.url = data.macDownloadUrl || `https://github.com/Alok2709-dev/LUMEN/releases/latest`;
+          btnInstallUpdate.style.display = "block";
+        }
+        if (updateProgressBar) updateProgressBar.style.display = "none";
+        toast(`LUMEN v${data.version} available for Mac!`);
+      } else {
+        updateStatusText.textContent = `Update v${data.version} available! Downloading...`;
+        if (updateProgressBar) updateProgressBar.style.display = "block";
+        toast(`Update v${data.version} available! Downloading...`);
+      }
     } else if (data.status === "downloading") {
       updateStatusText.textContent = `Downloading update: ${data.percent}%`;
       if (updateProgressBar) updateProgressBar.style.display = "block";
@@ -1132,11 +1151,17 @@ function setupEventListeners() {
     } else if (data.status === "downloaded") {
       updateStatusText.textContent = `Update v${data.version} ready to install!`;
       if (updateProgressBar) updateProgressBar.style.display = "none";
-      if (btnInstallUpdate) btnInstallUpdate.style.display = "block";
+      if (btnInstallUpdate) {
+        btnInstallUpdate.textContent = "Restart & Install Update";
+        btnInstallUpdate.dataset.action = "install";
+        btnInstallUpdate.style.display = "block";
+      }
       toast(`Update ready! Click 'Restart & Install' in Settings.`);
     } else if (data.status === "not-available") {
-      updateStatusText.textContent = "LUMEN is currently up to date ✓";
+      updateStatusText.textContent = `LUMEN is currently up to date ✓ (v${data.version || '3.1.1'})`;
       toast("LUMEN is up to date");
+      if (btnInstallUpdate) btnInstallUpdate.style.display = "none";
+      if (updateProgressBar) updateProgressBar.style.display = "none";
     } else if (data.status === "error") {
       updateStatusText.textContent = data.message;
     }

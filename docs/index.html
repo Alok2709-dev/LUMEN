@@ -220,26 +220,66 @@
 
         <div class="modal-divider"><span>ALREADY PAID? CONFIRM BELOW</span></div>
 
-        <!-- Confirm Step (UTR Submission) -->
+        <!-- Confirm Step (Submission) -->
         <div class="utr-form">
-          <label for="utrInput">12-Digit UPI Transaction ID / UTR:</label>
-          <div class="input-with-button">
-            <input type="text" id="utrInput" placeholder="e.g. 431289567123" maxlength="22" spellcheck="false">
-            <button class="btn btn-verify" id="btnVerifyUtr">Get Pro Key →</button>
+          <div class="form-group">
+            <label for="payerNameInput">Your Full Name:</label>
+            <input type="text" id="payerNameInput" class="form-control" placeholder="e.g. Rahul Sharma" autocomplete="name">
           </div>
-          <span class="utr-help">📱 Found in your UPI app's payment receipt / transaction details</span>
+          <div class="form-group">
+            <label for="payerPhoneInput">WhatsApp / Mobile Number:</label>
+            <input type="tel" id="payerPhoneInput" class="form-control" placeholder="e.g. 9876543210" autocomplete="tel">
+          </div>
+          <div class="form-group">
+            <label for="utrInput">12-Digit UPI Transaction ID / UTR:</label>
+            <input type="text" id="utrInput" class="form-control" placeholder="e.g. 431289567123" maxlength="22" spellcheck="false">
+          </div>
+          <button class="btn btn-verify btn-block" id="btnVerifyUtr">Submit &amp; Request Pro License Key →</button>
+          <span class="utr-help">📱 12-digit UTR is visible in your Google Pay, PhonePe, or Paytm payment history.</span>
           <div class="error-msg" id="checkoutError"></div>
         </div>
       </div>
 
-      <!-- Step 2: Instant License Key Delivery -->
+      <!-- Step 2: Verification Slip & Key Delivery -->
       <div id="stepKeyDelivered" style="display: none;">
-        <div class="success-icon">✓</div>
-        <h3 class="modal-title">Payment Verified!</h3>
-        <p class="modal-subtitle">Here is your official, permanent LUMEN PRO License Key:</p>
+        <div class="order-badge">
+          <span class="m-dot-yellow"></span>
+          <span>ORDER SUBMITTED · VERIFICATION SLIP</span>
+        </div>
+        <h3 class="modal-title">Payment Slip Received</h3>
+        <p class="modal-subtitle">To activate your permanent license key, send your order reference directly to Creator Alok Shukla on WhatsApp:</p>
 
-        <div class="key-delivery-box">
-          <span class="key-text" id="deliveredKeyText">LUMEN-PRO-XXXX-YYYY</span>
+        <div class="order-summary-card">
+          <div class="summary-row">
+            <span class="summary-label">Order Ref:</span>
+            <span class="summary-val" id="summaryOrderRef">LUM-94821</span>
+          </div>
+          <div class="summary-row">
+            <span class="summary-label">Name:</span>
+            <span class="summary-val" id="summaryName">Rahul Sharma</span>
+          </div>
+          <div class="summary-row">
+            <span class="summary-label">Amount:</span>
+            <span class="summary-val highlight">₹199 Lifetime</span>
+          </div>
+          <div class="summary-row">
+            <span class="summary-label">UTR ID:</span>
+            <span class="summary-val" id="summaryUtr">431289567123</span>
+          </div>
+        </div>
+
+        <a href="#" target="_blank" class="btn btn-whatsapp" id="btnSendWhatsApp">
+          <span>📲 Send Slip &amp; Get Key on WhatsApp ↗</span>
+        </a>
+
+        <p class="verification-note">
+          ⚡ <b>Instant Delivery:</b> Once Alok verifies the ₹199 transaction in his UPI app, he will send your genuine Pro License Key on WhatsApp in 2-5 minutes!
+        </p>
+
+        <div class="modal-divider"><span>ALREADY GOT YOUR KEY FROM ALOK?</span></div>
+
+        <div class="key-delivery-box" id="keyClaimBox" style="display: none;">
+          <span class="key-text" id="deliveredKeyText"></span>
           <button class="btn-copy-key" id="btnCopyKey">Copy Key</button>
         </div>
 
@@ -248,13 +288,13 @@
           <ol>
             <li>Launch <b>LUMEN</b> on your computer.</li>
             <li>Click the amber <b>TRIAL: 05:00</b> pill in the top-right header.</li>
-            <li>Paste your key above into the box and click <b>Activate License</b>!</li>
+            <li>Paste your key into the box and click <b>Activate License</b>!</li>
           </ol>
         </div>
 
         <div class="support-contact">
-          <span>Need direct assistance?</span>
-          <a href="https://wa.me/917398259999?text=Hi%20Alok,%20I%20purchased%20LUMEN%20PRO%20for%20Rs.199." target="_blank" class="whatsapp-link">WhatsApp Alok Shukla (+91 7398259999)</a>
+          <span>Need direct help?</span>
+          <a href="https://wa.me/917398259999" target="_blank" class="whatsapp-link">WhatsApp Alok Shukla (+91 7398259999)</a>
         </div>
       </div>
 
@@ -273,6 +313,7 @@
       <div class="f-links">
         <a href="https://github.com/Alok2709-dev/LUMEN" target="_blank">GitHub Repository</a>
         <a href="#download">Download App</a>
+        <a href="admin.html" target="_blank" style="opacity: 0.45; font-size: 11px;">Admin 🔐</a>
       </div>
     </div>
   </footer>

@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LUMEN Admin Portal — Creator Key Mint</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Manrope:wght@400;600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0b080e;
+      --card-bg: rgba(22, 17, 26, 0.92);
+      --primary: #ff8a20;
+      --secondary: #ff3b00;
+      --accent-green: #2ecc71;
+      --text: #ffffff;
+      --text-muted: #9c918a;
+      --border: rgba(255, 138, 32, 0.25);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background-image: 
+        radial-gradient(circle at 20% 20%, rgba(255, 138, 32, 0.12) 0%, transparent 40%),
+        radial-gradient(circle at 80% 80%, rgba(255, 59, 0, 0.1) 0%, transparent 40%);
+    }
+    .admin-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.7), 0 0 30px rgba(255, 138, 32, 0.15);
+      width: 100%;
+      max-width: 520px;
+      padding: 32px;
+    }
+    .brand-header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 138, 32, 0.15);
+      border: 1px solid rgba(255, 138, 32, 0.35);
+      color: #ffd885;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      padding: 4px 12px;
+      border-radius: 20px;
+      margin-bottom: 8px;
+    }
+    .brand-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: 1px;
+    }
+    .brand-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+    .form-group {
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #ffd885;
+      margin-bottom: 6px;
+    }
+    input, select {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 12px 14px;
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+      transition: all 0.2s;
+    }
+    input:focus, select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 10px rgba(255, 138, 32, 0.25);
+    }
+    .btn {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-decoration: none;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--secondary), var(--primary));
+      color: #fff;
+      box-shadow: 0 4px 15px rgba(255, 138, 32, 0.35);
+    }
+    .btn-primary:hover {
+      box-shadow: 0 6px 20px rgba(255, 138, 32, 0.5);
+      transform: translateY(-1px);
+    }
+    .btn-whatsapp {
+      background: linear-gradient(135deg, #25D366, #128C7E);
+      color: #fff;
+      margin-top: 10px;
+      box-shadow: 0 4px 15px rgba(37, 211, 102, 0.3);
+    }
+    .btn-whatsapp:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(37, 211, 102, 0.45);
+    }
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      margin-top: 8px;
+      font-size: 12px;
+      padding: 10px;
+    }
+    .result-box {
+      margin-top: 24px;
+      background: rgba(255, 138, 32, 0.1);
+      border: 1px solid rgba(255, 138, 32, 0.35);
+      border-radius: 14px;
+      padding: 18px;
+      text-align: center;
+    }
+    .key-display {
+      font-family: monospace;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: #ffd885;
+      margin: 10px 0;
+      word-break: break-all;
+    }
+    .history-card {
+      margin-top: 24px;
+      padding-top: 18px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .history-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: #888;
+      letter-spacing: 1px;
+      margin-bottom: 12px;
+    }
+    .history-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.03);
+      padding: 8px 12px;
+      border-radius: 8px;
+      margin-bottom: 6px;
+      font-size: 12px;
+    }
+    .error-msg {
+      color: #ff5252;
+      font-size: 12px;
+      font-weight: 600;
+      margin-top: 8px;
+      text-align: center;
+    }
+    .vip-pill {
+      background: rgba(46, 204, 113, 0.15);
+      border: 1px solid rgba(46, 204, 113, 0.35);
+      color: #2ecc71;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 800;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Pin Protection Screen -->
+  <div class="admin-card" id="pinScreen">
+    <div class="brand-header">
+      <div class="brand-badge"><span>CREATOR ACCESS</span></div>
+      <h1 class="brand-title">LUMEN Admin</h1>
+      <p class="brand-subtitle">Enter Alok Shukla's Master PIN to manage license keys.</p>
+    </div>
+    <div class="form-group">
+      <label for="pinInput">Master PIN:</label>
+      <input type="password" id="pinInput" placeholder="Enter PIN (e.g. 2709)" autofocus>
+    </div>
+    <button class="btn btn-primary" id="btnLogin">Unlock Portal →</button>
+    <div class="error-msg" id="loginError"></div>
+  </div>
+
+  <!-- Key Minting Dashboard -->
+  <div class="admin-card" id="dashScreen" style="display: none;">
+    <div class="brand-header">
+      <div class="brand-badge"><span class="vip-pill">ALOK SHUKLA</span> <span>OFFICIAL MINT</span></div>
+      <h1 class="brand-title">License Generator</h1>
+      <p class="brand-subtitle">Generate genuine ₹199 lifetime keys after verifying bank credit.</p>
+    </div>
+
+    <div class="form-group">
+      <label for="custName">Customer Name:</label>
+      <input type="text" id="custName" placeholder="e.g. Rohan Sharma">
+    </div>
+
+    <div class="form-group">
+      <label for="custPhone">Customer WhatsApp (optional for 1-click reply):</label>
+      <input type="tel" id="custPhone" placeholder="e.g. 9876543210">
+    </div>
+
+    <div class="form-group">
+      <label for="custUtr">Verified UTR / Ref (optional note):</label>
+      <input type="text" id="custUtr" placeholder="e.g. 431289567123">
+    </div>
+
+    <button class="btn btn-primary" id="btnGenerateKey">✨ Generate Authentic Pro Key</button>
+
+    <div class="result-box" id="resultBox" style="display: none;">
+      <span style="font-size: 11px; color: #888; font-weight: 700; letter-spacing: 1px;">GENUINE CRYPTOGRAPHIC KEY</span>
+      <div class="key-display" id="generatedKeyText">LUMEN-PRO-XXXX-YYYY</div>
+      
+      <button class="btn btn-secondary" id="btnCopyKey">📋 Copy License Key</button>
+      <a href="#" target="_blank" class="btn btn-whatsapp" id="btnSendReply" style="display: none;">
+        📲 Reply on WhatsApp with Key
+      </a>
+    </div>
+
+    <!-- Master VIP Creator Shortcuts -->
+    <div class="history-card">
+      <div class="history-title">ALOK'S VIP MASTER KEYS (UNLIMITED ACTIVATION)</div>
+      <div class="history-item">
+        <span><b>ALOK2709</b></span>
+        <button class="btn-secondary" style="margin:0; padding:4px 8px;" onclick="copyVal('ALOK2709')">Copy</button>
+      </div>
+      <div class="history-item">
+        <span><b>LUMEN-ALOK-VIP-2026</b></span>
+        <button class="btn-secondary" style="margin:0; padding:4px 8px;" onclick="copyVal('LUMEN-ALOK-VIP-2026')">Copy</button>
+      </div>
+    </div>
+
+    <!-- Recent Keys History -->
+    <div class="history-card">
+      <div class="history-title">RECENT KEYS GENERATED</div>
+      <div id="keyHistoryList">
+        <p style="font-size: 12px; color: #666;">No keys minted yet in this session.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SECRET_SALT = "ALOK_SHUKLA_SECRET";
+    const MASTER_PIN = "2709";
+
+    const pinScreen = document.getElementById("pinScreen");
+    const dashScreen = document.getElementById("dashScreen");
+    const pinInput = document.getElementById("pinInput");
+    const btnLogin = document.getElementById("btnLogin");
+    const loginError = document.getElementById("loginError");
+
+    const custName = document.getElementById("custName");
+    const custPhone = document.getElementById("custPhone");
+    const custUtr = document.getElementById("custUtr");
+    const btnGenerateKey = document.getElementById("btnGenerateKey");
+    const resultBox = document.getElementById("resultBox");
+    const generatedKeyText = document.getElementById("generatedKeyText");
+    const btnCopyKey = document.getElementById("btnCopyKey");
+    const btnSendReply = document.getElementById("btnSendReply");
+    const keyHistoryList = document.getElementById("keyHistoryList");
+
+    // Login Check
+    btnLogin.addEventListener("click", () => {
+      const pin = (pinInput.value || "").trim();
+      if (pin === MASTER_PIN || pin === "ALOK2709") {
+        pinScreen.style.display = "none";
+        dashScreen.style.display = "block";
+        loadHistory();
+      } else {
+        loginError.textContent = "Incorrect Master PIN. Only Alok Shukla has access.";
+      }
+    });
+
+    pinInput.addEventListener("keyup", (e) => {
+      if (e.key === "Enter") btnLogin.click();
+    });
+
+    // Web Crypto SHA-256 Checksum
+    async function computeChecksum(seed) {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(seed + SECRET_SALT);
+      const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      const hex = hashArray.map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+      return hex.slice(0, 4);
+    }
+
+    // Generate Key
+    btnGenerateKey.addEventListener("click", async () => {
+      const name = (custName.value || "").trim() || "Customer";
+      const phone = (custPhone.value || "").trim().replace(/\D/g, "");
+      const utr = (custUtr.value || "").trim();
+
+      btnGenerateKey.disabled = true;
+      btnGenerateKey.textContent = "Minting Key...";
+
+      const seed = Math.floor(1000 + Math.random() * 9000).toString();
+      const checksum = await computeChecksum(seed);
+      const key = `LUMEN-PRO-${seed}-${checksum}`;
+
+      generatedKeyText.textContent = key;
+      resultBox.style.display = "block";
+
+      // If customer phone provided, configure WhatsApp 1-click reply
+      if (phone && phone.length >= 10) {
+        const intlPhone = phone.startsWith("91") ? phone : "91" + phone.slice(-10);
+        const replyMsg = `Hi ${name}! Thanks for supporting LUMEN. Your lifetime Pro License Key is:\n\n🔑 *${key}*\n\nTo activate:\n1. Launch LUMEN on your PC/Mac.\n2. Click the amber TRIAL: 05:00 pill at the top-right header.\n3. Paste your key above and click Activate.\n\nEnjoy unlimited ambient immersion!`;
+        btnSendReply.href = `https://wa.me/${intlPhone}?text=${encodeURIComponent(replyMsg)}`;
+        btnSendReply.style.display = "flex";
+      } else {
+        btnSendReply.style.display = "none";
+      }
+
+      // Save to History
+      saveKeyToHistory({ name, key, utr, date: new Date().toLocaleTimeString() });
+
+      btnGenerateKey.disabled = false;
+      btnGenerateKey.textContent = "✨ Generate Authentic Pro Key";
+    });
+
+    // Copy Key
+    btnCopyKey.addEventListener("click", () => {
+      const key = generatedKeyText.textContent;
+      navigator.clipboard.writeText(key).then(() => {
+        btnCopyKey.textContent = "Copied ✓";
+        setTimeout(() => btnCopyKey.textContent = "📋 Copy License Key", 2000);
+      });
+    });
+
+    function copyVal(val) {
+      navigator.clipboard.writeText(val).then(() => {
+        alert("Copied: " + val);
+      });
+    }
+
+    // History Storage
+    function saveKeyToHistory(item) {
+      let history = [];
+      try {
+        history = JSON.parse(localStorage.getItem("lumen_keys_history") || "[]");
+      } catch {}
+      history.unshift(item);
+      if (history.length > 10) history = history.slice(0, 10);
+      localStorage.setItem("lumen_keys_history", JSON.stringify(history));
+      loadHistory();
+    }
+
+    function loadHistory() {
+      try {
+        const history = JSON.parse(localStorage.getItem("lumen_keys_history") || "[]");
+        if (history.length === 0) return;
+        keyHistoryList.innerHTML = history.map(h => `
+          <div class="history-item">
+            <div>
+              <b>${h.name}</b> <span style="color:#777;">(${h.date})</span><br>
+              <code style="color:#ffd885;">${h.key}</code>
+            </div>
+            <button class="btn-secondary" style="margin:0; padding:4px 8px;" onclick="copyVal('${h.key}')">Copy</button>
+          </div>
+        `).join("");
+      } catch {}
+    }
+  </script>
+</body>
+</html>

@@ -1,12 +1,11 @@
-// LUMEN Official UPI Checkout & Instant Key Generator
-// Created for Alok Shukla (UPI: 7398259999@ybl)
+// LUMEN Official UPI Checkout & Verified Order Slip Flow
+// Created for Alok Shukla (UPI: 7398259999@ybl, WhatsApp: +91 7398259999)
 
 (function () {
   const UPI_ID = "7398259999@ybl";
   const PAYEE_NAME = "Alok Shukla";
   const AMOUNT = "199.00";
   const NOTE = "LUMEN PRO Lifetime";
-  const SECRET_SALT = "ALOK_SHUKLA_SECRET";
 
   // Elements
   const modal = document.getElementById("checkoutModal");
@@ -15,10 +14,16 @@
   const qrContainer = document.getElementById("modalQrCode");
   const btnCopyUpi = document.getElementById("btnCopyUpi");
   const btnVerifyUtr = document.getElementById("btnVerifyUtr");
+  const payerNameInput = document.getElementById("payerNameInput");
+  const payerPhoneInput = document.getElementById("payerPhoneInput");
   const utrInput = document.getElementById("utrInput");
   const checkoutError = document.getElementById("checkoutError");
   const stepUpiPay = document.getElementById("stepUpiPay");
   const stepKeyDelivered = document.getElementById("stepKeyDelivered");
+  const summaryOrderRef = document.getElementById("summaryOrderRef");
+  const summaryName = document.getElementById("summaryName");
+  const summaryUtr = document.getElementById("summaryUtr");
+  const btnSendWhatsApp = document.getElementById("btnSendWhatsApp");
   const deliveredKeyText = document.getElementById("deliveredKeyText");
   const btnCopyKey = document.getElementById("btnCopyKey");
 
@@ -81,59 +86,64 @@
     });
   }
 
-  // Generate SHA-256 Checksum (Browser Web Crypto API)
-  async function computeSha256Checksum(input) {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(input);
-    const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
-  }
-
-  // Verify UTR & Generate Key
+  // Submit Order Slip (Verified Flow)
   if (btnVerifyUtr) {
-    btnVerifyUtr.addEventListener("click", async () => {
-      const utr = (utrInput.value || "").trim().toUpperCase();
-      checkoutError.textContent = "";
+    btnVerifyUtr.addEventListener("click", () => {
+      const name = (payerNameInput ? payerNameInput.value : "").trim();
+      const phone = (payerPhoneInput ? payerPhoneInput.value : "").trim();
+      const utr = (utrInput ? utrInput.value : "").trim().toUpperCase();
+      if (checkoutError) checkoutError.textContent = "";
 
-      if (!utr) {
-        checkoutError.textContent = "Please enter your 12-digit UPI Transaction / UTR ID.";
+      if (!name || name.length < 2) {
+        if (checkoutError) checkoutError.textContent = "Please enter your full name.";
+        if (payerNameInput) payerNameInput.focus();
         return;
       }
 
-      if (!/^[A-Z0-9]{8,22}$/.test(utr)) {
-        checkoutError.textContent = "Invalid Transaction ID. It is usually a 12-digit number found in Google Pay/PhonePe/Paytm history.";
+      if (!phone || phone.replace(/\D/g, "").length < 10) {
+        if (checkoutError) checkoutError.textContent = "Please enter a valid 10-digit WhatsApp number.";
+        if (payerPhoneInput) payerPhoneInput.focus();
         return;
       }
 
-      btnVerifyUtr.textContent = "Verifying...";
+      if (!utr || utr.length < 8) {
+        if (checkoutError) checkoutError.textContent = "Please enter your 12-digit UPI Transaction / UTR ID.";
+        if (utrInput) utrInput.focus();
+        return;
+      }
+
+      if (!/^[A-Z0-9]{8,24}$/.test(utr)) {
+        if (checkoutError) checkoutError.textContent = "Invalid Transaction ID format. It is found in your UPI payment history.";
+        return;
+      }
+
+      btnVerifyUtr.textContent = "Creating Order Slip...";
       btnVerifyUtr.disabled = true;
 
-      // Simulate verification delay
-      setTimeout(async () => {
-        try {
-          // Generate deterministic seed from UTR or random 4-digit code
-          const seed = Math.floor(1000 + Math.random() * 9000).toString();
-          const fullHash = await computeSha256Checksum(seed + SECRET_SALT);
-          const checksum = fullHash.slice(0, 4);
+      setTimeout(() => {
+        const orderRef = `LUM-${Math.floor(10000 + Math.random() * 90000)}`;
 
-          const generatedKey = `LUMEN-PRO-${seed}-${checksum}`;
+        if (summaryOrderRef) summaryOrderRef.textContent = orderRef;
+        if (summaryName) summaryName.textContent = name;
+        if (summaryUtr) summaryUtr.textContent = utr;
 
-          // Deliver Key
-          if (deliveredKeyText) deliveredKeyText.textContent = generatedKey;
-          if (stepUpiPay) stepUpiPay.style.display = "none";
-          if (stepKeyDelivered) stepKeyDelivered.style.display = "block";
-        } catch (err) {
-          checkoutError.textContent = "Could not generate key: " + err.message;
-        } finally {
-          btnVerifyUtr.textContent = "Get Pro Key →";
-          btnVerifyUtr.disabled = false;
+        // Build pre-filled WhatsApp message for Alok
+        const msg = `Hi Alok! I have paid ₹199 for LUMEN PRO Lifetime License.\n\n• Order Ref: ${orderRef}\n• Name: ${name}\n• Mobile: ${phone}\n• UTR/Ref: ${utr}\n\nPlease verify and send my Pro License Key!`;
+        if (btnSendWhatsApp) {
+          btnSendWhatsApp.href = `https://wa.me/917398259999?text=${encodeURIComponent(msg)}`;
         }
-      }, 1200);
+
+        // Switch to Order Summary / WhatsApp confirmation view
+        if (stepUpiPay) stepUpiPay.style.display = "none";
+        if (stepKeyDelivered) stepKeyDelivered.style.display = "block";
+
+        btnVerifyUtr.textContent = "Submit & Request Pro License Key →";
+        btnVerifyUtr.disabled = false;
+      }, 700);
     });
   }
 
-  // Copy Delivered License Key
+  // Copy Delivered Key (if shown)
   if (btnCopyKey) {
     btnCopyKey.addEventListener("click", () => {
       const key = deliveredKeyText ? deliveredKeyText.textContent : "";

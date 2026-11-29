@@ -16,6 +16,7 @@ const { autoUpdater } = require("electron-updater");
 const path = require("path");
 const fs = require("fs");
 const http = require("http");
+const https = require("https");
 const crypto = require("crypto");
 
 let win = null;
@@ -446,7 +447,9 @@ function verifyLicenseKey(key) {
   if (
     clean === "LUMEN-ALOK-VIP-2026" ||
     clean === "LUMEN-PRO-LIFETIME-2026" ||
-    clean === "LUMEN-FOUNDER-ALOK"
+    clean === "LUMEN-FOUNDER-ALOK" ||
+    clean === "ALOK2709" ||
+    clean === "LUMEN-ALOK-2709"
   ) {
     return true;
   }
@@ -1032,16 +1035,120 @@ autoUpdater.on("error", (err) => {
   }
 });
 
+function isNewerVersion(remote, local) {
+  if (!remote || !local) return false;
+  const r = remote.replace(/^v/, "").split(".").map(n => parseInt(n, 10) || 0);
+  const l = local.replace(/^v/, "").split(".").map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(r.length, l.length); i++) {
+    const rv = r[i] || 0;
+    const lv = l[i] || 0;
+    if (rv > lv) return true;
+    if (rv < lv) return false;
+  }
+  return false;
+}
+
+function fetchLatestGitHubRelease() {
+  return new Promise((resolve, reject) => {
+    const options = {
+      hostname: "api.github.com",
+      path: "/repos/Alok2709-dev/LUMEN/releases/latest",
+      method: "GET",
+      headers: {
+        "User-Agent": "LUMEN-Desktop-App"
+      }
+    };
+    const req = https.request(options, (res) => {
+      let data = "";
+      res.on("data", (chunk) => data += chunk);
+      res.on("end", () => {
+        try {
+          if (res.statusCode === 200) {
+            const parsed = JSON.parse(data);
+            const tag = (parsed.tag_name || "").replace(/^v/, "");
+            resolve({
+              version: tag,
+              htmlUrl: parsed.html_url,
+              assets: parsed.assets || [],
+              notes: parsed.body || ""
+            });
+          } else {
+            reject(new Error(`GitHub API returned HTTP ${res.statusCode}`));
+          }
+        } catch (e) {
+          reject(e);
+        }
+      });
+    });
+    req.on("error", (err) => reject(err));
+    req.setTimeout(8000, () => {
+      req.destroy();
+      reject(new Error("Update check timed out."));
+    });
+    req.end();
+  });
+}
+
 ipcMain.handle("updater:check", async () => {
-  if (app.isPackaged) {
+  const currentVersion = app.getVersion();
+  if (win && win.webContents) {
+    win.webContents.send("updater:status", { status: "checking", message: "Checking for updates..." });
+  }
+
+  // Windows packaged build: Try native autoUpdater first
+  if (process.platform === "win32" && app.isPackaged) {
     try {
       const res = await autoUpdater.checkForUpdates();
       return { ok: true, version: res?.updateInfo?.version };
-    } catch (err) {
-      return { ok: false, error: err.message };
+    } catch (winErr) {
+      console.warn("Windows autoUpdater check failed, falling back to GitHub API:", winErr.message);
     }
-  } else {
-    return { ok: true, dev: true, message: "Auto-updater runs in packaged release builds." };
+  }
+
+  // macOS or fallback: Query GitHub API directly
+  try {
+    const latest = await fetchLatestGitHubRelease();
+    const hasUpdate = isNewerVersion(latest.version, currentVersion);
+    const isMac = process.platform === "darwin";
+
+    if (hasUpdate) {
+      const macAsset = latest.assets.find(a => a.name.endsWith(".dmg"));
+      const winAsset = latest.assets.find(a => a.name.endsWith(".exe"));
+      const macUrl = macAsset?.browser_download_url || `https://github.com/Alok2709-dev/LUMEN/releases/download/v${latest.version}/LUMEN-${latest.version}-mac.dmg`;
+      const winUrl = winAsset?.browser_download_url || `https://github.com/Alok2709-dev/LUMEN/releases/download/v${latest.version}/LUMEN-Setup-${latest.version}.exe`;
+
+      if (win && win.webContents) {
+        win.webContents.send("updater:status", {
+          status: "available",
+          version: latest.version,
+          isMac,
+          macDownloadUrl: macUrl,
+          winDownloadUrl: winUrl,
+          releaseUrl: latest.htmlUrl,
+          message: isMac 
+            ? `LUMEN v${latest.version} is available! Click to download DMG.`
+            : `LUMEN v${latest.version} is available!`
+        });
+      }
+      return { ok: true, version: latest.version, available: true, isMac, macUrl, winUrl };
+    } else {
+      if (win && win.webContents) {
+        win.webContents.send("updater:status", {
+          status: "not-available",
+          version: currentVersion,
+          message: `LUMEN is up to date (v${currentVersion}).`
+        });
+      }
+      return { ok: true, version: currentVersion, available: false };
+    }
+  } catch (err) {
+    if (win && win.webContents) {
+      win.webContents.send("updater:status", {
+        status: "error",
+        message: `Update check: ${err.message}`
+      });
+    }
+    return { ok: false, error: err.message };
   }
 });
 
