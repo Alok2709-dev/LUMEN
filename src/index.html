@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self' https://fonts.gstatic.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; connect-src https://api.spotify.com https://accounts.spotify.com https://lrclib.net https://fonts.googleapis.com https://fonts.gstatic.com;">
+  <title>LUMEN 3.0</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,700;1,400;1,700&family=Manrope:wght@400;500;600;700;800&family=Syne:wght@700;800&family=Playfair+Display:ital,wght@1,600;1,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="mode-desktop">
+  <div class="app-container" id="appContainer">
+    
+    <!-- Real-time Music-Reactive Edge Lighting Glow Perimeter -->
+    <div class="screen-perimeter-glow" id="perimeterGlow">
+      <div class="edge-glow edge-top"></div>
+      <div class="edge-glow edge-right"></div>
+      <div class="edge-glow edge-bottom"></div>
+      <div class="edge-glow edge-left"></div>
+      <div class="notch-glow" id="notchGlow"></div>
+      <div class="ambient-radial-aura" id="ambientRadial"></div>
+    </div>
+
+    <!-- Desktop Window Titlebar (hidden in Everywhere/Ambient Lock) -->
+    <header class="window-titlebar" id="windowTitlebar">
+      <div class="brand">
+        <span class="brand-orb"></span>
+        <span class="brand-title">LUMEN</span>
+        <span class="brand-badge">3.0</span>
+      </div>
+
+      <nav class="mode-switcher-pills">
+        <button class="mode-pill active" data-mode="desktop" title="Desktop Window Mode">
+          <svg viewBox="0 0 24 24" class="icon"><rect x="3" y="3" width="18" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          DESKTOP
+        </button>
+        <button class="mode-pill" data-mode="everywhere" title="Full-Screen Transparent Overlay (Ctrl+Alt+M)">
+          <svg viewBox="0 0 24 24" class="icon"><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/></svg>
+          EVERYWHERE
+        </button>
+        <button class="mode-pill" data-mode="ambient-lock" title="Ambient Music Lock Screen (Ctrl+Alt+K)">
+          <svg viewBox="0 0 24 24" class="icon"><rect x="5" y="11" width="14" height="10" rx="2"/><circle cx="12" cy="16" r="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          AMBIENT LOCK
+        </button>
+      </nav>
+
+      <div class="window-controls">
+        <button id="toggleClickThrough" class="win-btn" title="Toggle Click-Through (Ctrl+Alt+C)">
+          <svg viewBox="0 0 24 24" class="icon"><path d="M3 3l7 18 3-7 7-3L3 3z"/></svg>
+        </button>
+        <button id="openSettingsBtn" class="win-btn" title="Open Settings">
+          <svg viewBox="0 0 24 24" class="icon"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+        <button id="minimizeBtn" class="win-btn" title="Minimize to Tray">−</button>
+        <button id="closeBtn" class="win-btn close" title="Hide/Close">×</button>
+      </div>
+    </header>
+
+    <!-- Top Ambient Clock & Meta Header (For Everywhere and Ambient Lock Screen modes) -->
+    <div class="ambient-clock-bar" id="ambientClockBar">
+      <div class="clock-day" id="clockDay">Sun Oct 25</div>
+      <div class="clock-time" id="clockTime">12:39</div>
+      <div class="clock-sub" id="clockSub">Touch anywhere or press Esc to return</div>
+    </div>
+
+    <!-- Main Experience Stage -->
+    <main class="experience-stage" id="stage">
+      
+      <!-- Central Album Card (Collapsible/Toggleable) -->
+      <section class="album-hero" id="albumHero">
+        <div class="artwork-frame">
+          <div class="artwork-ambient-halo" id="artworkHalo"></div>
+          <img id="albumArtImg" src="art.svg" alt="Album Artwork" class="album-artwork">
+          <div class="artwork-reflection"></div>
+        </div>
+
+        <div class="track-header">
+          <div class="source-indicator">
+            <span class="live-dot" id="liveDot"></span>
+            <span id="sourceStatusText">LUMEN PREVIEW · CONNECT SPOTIFY</span>
+          </div>
+          <h1 class="track-title" id="trackTitle">'87 Stingray</h1>
+          <p class="track-artist" id="trackArtist">Tory Lanez</p>
+        </div>
+      </section>
+
+      <!-- Signature Cinematic Lyrics Engine (Reel 3D Kinetic) -->
+      <section class="cinematic-lyrics-engine" id="lyricsEngine">
+        <div class="lyric-line lyric-prev" id="lyricPrev"></div>
+        
+        <div class="lyric-line lyric-current kinetic-3d" id="lyricCurrent">
+          <!-- Rendered dynamically by Reel 3D Engine -->
+          <span class="kinetic-hero-word">baby</span>
+        </div>
+        
+        <div class="lyric-line lyric-next" id="lyricNext"></div>
+
+        <div class="lyrics-meta-pill">
+          <span class="lyrics-source" id="lyricsSourceLabel">SYNCED LYRICS · LRCLIB</span>
+        </div>
+      </section>
+
+      <!-- Full-Featured Playback Controller -->
+      <section class="player-controller" id="playerController">
+        
+        <!-- Seek Progress Bar -->
+        <div class="seek-bar-container" id="seekContainer">
+          <div class="time-elapsed" id="timeElapsed">0:00</div>
+          <div class="seek-track" id="seekTrack">
+            <div class="seek-fill" id="seekFill"></div>
+            <div class="seek-handle" id="seekHandle"></div>
+          </div>
+          <div class="time-duration" id="timeDuration">0:00</div>
+        </div>
+
+        <!-- Media Control Buttons -->
+        <div class="control-buttons-row">
+          <button class="ctl-btn" id="ctlShuffle" title="Shuffle">
+            <svg viewBox="0 0 24 24" class="icon"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+          </button>
+          
+          <button class="ctl-btn" id="ctlPrev" title="Previous Track (Ctrl+Alt+Left)">
+            <svg viewBox="0 0 24 24" class="icon"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+          </button>
+
+          <button class="ctl-btn play-pause-glow" id="ctlPlayPause" title="Play/Pause (Ctrl+Alt+Space)">
+            <svg viewBox="0 0 24 24" class="icon play-icon" id="playIcon"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <svg viewBox="0 0 24 24" class="icon pause-icon" id="pauseIcon" style="display:none;"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+          </button>
+
+          <button class="ctl-btn" id="ctlNext" title="Next Track (Ctrl+Alt+Right)">
+            <svg viewBox="0 0 24 24" class="icon"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+          </button>
+
+          <button class="ctl-btn" id="ctlRepeat" title="Repeat">
+            <svg viewBox="0 0 24 24" class="icon"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          </button>
+
+          <div class="ctl-divider"></div>
+
+          <!-- Feature Toggles -->
+          <button class="ctl-btn active" id="toggleArtworkBtn" title="Toggle Album View">
+            <svg viewBox="0 0 24 24" class="icon"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </button>
+
+          <button class="ctl-btn active" id="toggleAudioSyncBtn" title="Audio Reactivity Live">
+            <svg viewBox="0 0 24 24" class="icon"><path d="M12 2v20M17 5v14M7 8v8M22 10v4M2 10v4"/></svg>
+          </button>
+
+          <button class="ctl-btn" id="quickSettingsBtn" title="Settings Panel">
+            <svg viewBox="0 0 24 24" class="icon"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+
+      </section>
+
+    </main>
+
+    <!-- Floating HUD Dock for Everywhere Mode (Visible on mouse hover) -->
+    <div class="everywhere-hud" id="everywhereHud">
+      <div class="hud-content">
+        <img id="hudArt" src="art.svg" alt="Mini Art" class="hud-thumb">
+        <div class="hud-info">
+          <div class="hud-title" id="hudTitle">'87 Stingray</div>
+          <div class="hud-artist" id="hudArtist">Tory Lanez</div>
+        </div>
+        <div class="hud-actions">
+          <button class="hud-btn" id="hudPrev">⏮</button>
+          <button class="hud-btn hud-play" id="hudPlay">▶</button>
+          <button class="hud-btn" id="hudNext">⏭</button>
+          <button class="hud-pill" id="hudClickThroughToggle">CLICK-THROUGH: OFF</button>
+          <button class="hud-btn" id="hudSettings">⚙</button>
+          <button class="hud-btn" id="hudExit">✕</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Advanced Settings Slide-Over Drawer (Matching Instagram Reel Reference) -->
+    <aside class="settings-drawer" id="settingsDrawer">
+      
+      <div class="drawer-header">
+        <div class="drawer-header-left">
+          <span class="drawer-eyebrow">PREFERENCES</span>
+          <h2>Settings</h2>
+        </div>
+        <button class="drawer-close-btn" id="settingsCloseBtn">×</button>
+      </div>
+
+      <!-- Settings Navigation Tabs -->
+      <nav class="settings-nav-tabs">
+        <button class="tab-btn active" data-tab="tab-lighting">Lighting</button>
+        <button class="tab-btn" data-tab="tab-display">Display</button>
+        <button class="tab-btn" data-tab="tab-audio">Audio Sync</button>
+        <button class="tab-btn" data-tab="tab-lyrics">Lyrics</button>
+        <button class="tab-btn" data-tab="tab-spotify">Spotify</button>
+        <button class="tab-btn" data-tab="tab-system">Windows</button>
+      </nav>
+
+      <div class="drawer-content">
+
+        <!-- TAB 1: AMBIENT LIGHTING -->
+        <section class="tab-pane active" id="tab-lighting">
+          <div class="setting-group">
+            <label class="setting-title">THEME PRESETS</label>
+            <div class="preset-pill-grid">
+              <button class="preset-btn active" data-primary="#ff8a20" data-secondary="#ff3b00">Reel Amber Gold</button>
+              <button class="preset-btn" data-primary="#00d2ff" data-secondary="#3a7bd5">Cyber Neon</button>
+              <button class="preset-btn" data-primary="#f857a6" data-secondary="#ff5858">Sunset Coral</button>
+              <button class="preset-btn" data-primary="#9d50bb" data-secondary="#6e48aa">Deep Amethyst</button>
+              <button class="preset-btn" data-primary="#00f2fe" data-secondary="#4facfe">Aurora Teal</button>
+              <button class="preset-btn" data-primary="#ffe082" data-secondary="#ffb300">Pure Gold</button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="color-picker-dual">
+              <div class="color-block">
+                <span class="color-label">Primary Color</span>
+                <div class="color-input-wrap">
+                  <input type="color" id="primaryColorInput" value="#ff8a20">
+                  <span class="color-hex" id="primaryColorHex">#FF8A20</span>
+                </div>
+              </div>
+
+              <div class="color-block">
+                <span class="color-label">Secondary Color</span>
+                <div class="color-input-wrap">
+                  <input type="color" id="secondaryColorInput" value="#ff3b00">
+                  <span class="color-hex" id="secondaryColorHex">#FF3B00</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="range-header">
+              <span class="setting-title">BORDER THICKNESS</span>
+              <span class="range-val" id="thicknessVal">3px</span>
+            </div>
+            <input type="range" id="thicknessRange" min="1" max="12" value="3" class="slider">
+          </div>
+
+          <div class="setting-group">
+            <div class="range-header">
+              <span class="setting-title">GLOW INTENSITY</span>
+              <span class="range-val" id="glowVal">75%</span>
+            </div>
+            <input type="range" id="glowRange" min="10" max="100" value="75" class="slider">
+          </div>
+
+          <div class="setting-group">
+            <div class="range-header">
+              <span class="setting-title">AMBIENT BLUR RADIUS</span>
+              <span class="range-val" id="blurVal">55px</span>
+            </div>
+            <input type="range" id="blurRange" min="15" max="90" value="55" class="slider">
+          </div>
+
+          <div class="setting-group">
+            <div class="range-header">
+              <span class="setting-title">DISPLAY CORNER RADIUS</span>
+              <span class="range-val" id="cornerVal">18px</span>
+            </div>
+            <input type="range" id="cornerRange" min="0" max="36" value="18" class="slider">
+          </div>
+
+          <div class="setting-group toggle-row">
+            <div>
+              <div class="toggle-title">Notch Compatibility</div>
+              <div class="toggle-desc">Adds bezel contour at the top perimeter for notched laptop screens.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="notchToggle">
+              <span class="slider-switch"></span>
+            </label>
+          </div>
+        </section>
+
+        <!-- TAB 2: DISPLAY MODES & MULTI-MONITOR -->
+        <section class="tab-pane" id="tab-display">
+          <div class="setting-group">
+            <label class="setting-title">DISPLAY MODE</label>
+            <div class="mode-select-cards">
+              <div class="mode-card active" data-mode="desktop">
+                <div class="mode-card-title">Desktop Mode</div>
+                <div class="mode-card-desc">Interactive standalone music companion with window controls and rich player interface.</div>
+              </div>
+              <div class="mode-card" data-mode="everywhere">
+                <div class="mode-card-title">Everywhere Overlay</div>
+                <div class="mode-card-desc">Full-screen transparent ambient overlay covering the display above Chrome, VS Code and apps.</div>
+              </div>
+              <div class="mode-card" data-mode="ambient-lock">
+                <div class="mode-card-title">Ambient Lock Screen</div>
+                <div class="mode-card-desc">Immersive pitch-black music screensaver with glowing borders, clock, and golden 3D lyrics.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <label class="setting-title">TARGET MONITOR</label>
+            <select class="lumen-select" id="monitorSelect">
+              <option value="">Primary Display</option>
+            </select>
+            <p class="setting-hint">Select which connected monitor LUMEN will display its ambient overlay onto.</p>
+          </div>
+
+          <div class="setting-group toggle-row">
+            <div>
+              <div class="toggle-title">Click-Through Mode</div>
+              <div class="toggle-desc">Transparent overlay lets mouse clicks pass directly through to underlying applications. Toggle anytime with <b>Ctrl + Alt + C</b>.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="clickThroughToggle">
+              <span class="slider-switch"></span>
+            </label>
+          </div>
+        </section>
+
+        <!-- TAB 3: AUDIO REACTIVITY -->
+        <section class="tab-pane" id="tab-audio">
+          <div class="setting-group toggle-row">
+            <div>
+              <div class="toggle-title">Real Music Reactivity</div>
+              <div class="toggle-desc">Analyzes actual system audio via Web Audio API loopback FFT spectrum analysis.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="audioReactiveToggle" checked>
+              <span class="slider-switch"></span>
+            </label>
+          </div>
+
+          <div class="setting-group">
+            <label class="setting-title">LIVE SPECTRUM VISUALIZER</label>
+            <div class="spectrum-monitor">
+              <canvas id="spectrumCanvas" width="320" height="70"></canvas>
+            </div>
+            <div class="spectrum-labels">
+              <span>BASS (30-150Hz)</span>
+              <span>MIDS (250-2.5kHz)</span>
+              <span>TREBLE (3-10kHz)</span>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="range-header">
+              <span class="setting-title">BASS / KICK SENSITIVITY</span>
+              <span class="range-val" id="bassVal">1.2x</span>
+            </div>
+            <input type="range" id="bassRange" min="0.5" max="2.5" step="0.1" value="1.2" class="slider">
+          </div>
+
+          <div class="setting-group">
+            <div class="range-header">
+              <span class="setting-title">BEAT FLASH SENSITIVITY</span>
+              <span class="range-val" id="beatVal">1.1x</span>
+            </div>
+            <input type="range" id="beatRange" min="0.5" max="2.5" step="0.1" value="1.1" class="slider">
+          </div>
+
+          <div class="setting-group">
+            <div class="range-header">
+              <span class="setting-title">AMBIENT PULSE SPEED (FALLBACK)</span>
+              <span class="range-val" id="pulseSpeedVal">1.0x</span>
+            </div>
+            <input type="range" id="pulseSpeedRange" min="0.4" max="2.0" step="0.1" value="1.0" class="slider">
+          </div>
+        </section>
+
+        <!-- TAB 4: LYRICS ENGINE -->
+        <section class="tab-pane" id="tab-lyrics">
+          <div class="setting-group">
+            <label class="setting-title">TYPOGRAPHY STYLE</label>
+            <div class="style-choice-grid">
+              <button class="style-choice-btn active" data-style="reel-3d">
+                <span class="btn-name">Instagram Reel 3D</span>
+                <span class="btn-sub">Stacked depth shadows, golden kinetic hero words, italic accents.</span>
+              </button>
+              <button class="style-choice-btn" data-style="cinematic">
+                <span class="btn-name">Cinematic Smooth</span>
+                <span class="btn-sub">Smooth line transitions, floating golden emphasis, vertical flow.</span>
+              </button>
+              <button class="style-choice-btn" data-style="minimal">
+                <span class="btn-name">Minimalist Gold</span>
+                <span class="btn-sub">Clean understated typographic elegance with soft golden bloom.</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <label class="setting-title">FONT FAMILY</label>
+            <select class="lumen-select" id="lyricFontSelect">
+              <option value="syne">Syne (Kinetic Display & 3D Bold)</option>
+              <option value="manrope">Manrope (Clean Modern Geometric)</option>
+              <option value="serif">Playfair & DM Sans (Cinematic Editorial)</option>
+            </select>
+          </div>
+
+          <div class="setting-group">
+            <div class="range-header">
+              <span class="setting-title">LYRIC FONT SIZE</span>
+              <span class="range-val" id="lyricSizeVal">44px</span>
+            </div>
+            <input type="range" id="lyricSizeRange" min="28" max="68" value="44" class="slider">
+          </div>
+
+          <div class="setting-group toggle-row">
+            <div>
+              <div class="toggle-title">Word-by-Word Highlighting</div>
+              <div class="toggle-desc">Animates active words dynamically as lyrics progress.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="wordHighlightToggle" checked>
+              <span class="slider-switch"></span>
+            </label>
+          </div>
+
+          <div class="setting-group toggle-row">
+            <div>
+              <div class="toggle-title">Estimated Word Progression</div>
+              <div class="toggle-desc">Interpolates word progression for line-level synced lyrics.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="estimatedWordsToggle" checked>
+              <span class="slider-switch"></span>
+            </label>
+          </div>
+        </section>
+
+        <!-- TAB 5: SPOTIFY OAUTH & CONNECT -->
+        <section class="tab-pane" id="tab-spotify">
+          <div class="setting-group">
+            <div class="spotify-status-card" id="spotifyStatusCard">
+              <div class="spotify-status-indicator" id="spotifyStatusDot"></div>
+              <div class="spotify-status-text">
+                <div class="title" id="spotifyStatusTitle">Not Connected</div>
+                <div class="subtitle" id="spotifyStatusSubtitle">Connect your Spotify Developer App below</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <label class="setting-title">SPOTIFY CLIENT ID</label>
+            <input type="text" id="spotifyClientIdInput" class="lumen-input" placeholder="Paste your 32-character Client ID">
+            <p class="setting-hint">From your Spotify Developer Dashboard (<a href="#" id="linkSpotifyDashboard">developer.spotify.com/dashboard</a>).</p>
+          </div>
+
+          <div class="setting-group">
+            <label class="setting-title">REQUIRED REDIRECT URI</label>
+            <div class="copy-box">
+              <code id="redirectUriText">http://127.0.0.1:43821/callback</code>
+              <button class="copy-btn" id="copyRedirectBtn">Copy</button>
+            </div>
+            <p class="setting-hint">Add this exact URL to your Spotify App's Redirect URIs settings.</p>
+          </div>
+
+          <div class="setting-group">
+            <div class="btn-row">
+              <button class="btn-primary" id="btnConnectSpotify">Connect Spotify</button>
+              <button class="btn-secondary" id="btnDisconnectSpotify">Disconnect</button>
+            </div>
+          </div>
+
+          <div class="setting-group info-box">
+            <div class="info-title">Secure PKCE Authorization</div>
+            <p>LUMEN uses industry-standard PKCE OAuth with local callback encryption. Your credentials and tokens are encrypted with Windows SafeStorage and never exposed.</p>
+          </div>
+        </section>
+
+        <!-- TAB 6: WINDOWS INTEGRATION & SHORTCUTS -->
+        <section class="tab-pane" id="tab-system">
+          <!-- SOFTWARE UPDATES (GitHub Releases) -->
+          <div class="setting-group">
+            <label class="setting-title">SOFTWARE UPDATES</label>
+            <div class="update-card" id="updateCard">
+              <div class="update-info">
+                <div class="update-version-row">
+                  <span class="update-tag">CURRENT VERSION</span>
+                  <span class="update-version">v3.0.0</span>
+                </div>
+                <div class="update-status-text" id="updateStatusText">Ready to check for updates</div>
+                <div class="update-progress-bar" id="updateProgressBar" style="display: none;">
+                  <div class="update-progress-fill" id="updateProgressFill"></div>
+                </div>
+              </div>
+              <div class="update-action-row">
+                <button class="btn-secondary" id="btnCheckUpdate">Check for Updates</button>
+                <button class="btn-primary" id="btnInstallUpdate" style="display: none;">Restart & Install</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-group toggle-row">
+            <div>
+              <div class="toggle-title">Launch at Windows Startup</div>
+              <div class="toggle-desc">Automatically starts LUMEN when you log in to Windows.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="launchAtLoginToggle">
+              <span class="slider-switch"></span>
+            </label>
+          </div>
+
+          <div class="setting-group toggle-row">
+            <div>
+              <div class="toggle-title">Minimize to System Tray</div>
+              <div class="toggle-desc">Keeps LUMEN running in the background notification area.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="minimizeToTrayToggle" checked>
+              <span class="slider-switch"></span>
+            </label>
+          </div>
+
+          <div class="setting-group">
+            <label class="setting-title">GLOBAL KEYBOARD SHORTCUTS</label>
+            <div class="shortcut-list">
+              <div class="shortcut-row">
+                <span class="key-combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>L</kbd></span>
+                <span class="key-desc">Show / Hide LUMEN</span>
+              </div>
+              <div class="shortcut-row">
+                <span class="key-combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd></span>
+                <span class="key-desc">Cycle Display Modes</span>
+              </div>
+              <div class="shortcut-row">
+                <span class="key-combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>C</kbd></span>
+                <span class="key-desc">Toggle Click-Through</span>
+              </div>
+              <div class="shortcut-row">
+                <span class="key-combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>K</kbd></span>
+                <span class="key-desc">Enter Ambient Lock Screen</span>
+              </div>
+              <div class="shortcut-row">
+                <span class="key-combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd></span>
+                <span class="key-desc">Play / Pause Spotify</span>
+              </div>
+              <div class="shortcut-row">
+                <span class="key-combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>→</kbd></span>
+                <span class="key-desc">Next Track</span>
+              </div>
+              <div class="shortcut-row">
+                <span class="key-combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>←</kbd></span>
+                <span class="key-desc">Previous Track</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-group info-box">
+            <div class="info-title">Windows Lock Screen Technical Note</div>
+            <p>Windows strictly isolates the secure sign-in screen (Winlogon/LogonUI) in Session 0 for credential security. LUMEN provides an authentic <b>Ambient Lock Screen Mode</b> (Ctrl + Alt + K) that simulates the full pitch-black ambient experience on your unlocked session, with real-time clock, golden lyrics, and edge lighting.</p>
+          </div>
+        </section>
+
+      </div>
+
+      <div class="drawer-footer">
+        <span>LUMEN 3.0 · Windows Ambient Experience</span>
+      </div>
+
+    </aside>
+
+    <!-- Interactive Toast Notification Pill -->
+    <div class="toast-pill" id="toastPill">Notification</div>
+
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500">
+  <defs>
+    <radialGradient id="neonGlow" cx="50%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#ffb834" stop-opacity="0.8"/>
+      <stop offset="45%" stop-color="#ff5100" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#0a080c" stop-opacity="1"/>
+    </radialGradient>
+    <radialGradient id="carReflect" cx="50%" cy="80%" r="40%">
+      <stop offset="0%" stop-color="#ffe394" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="softGlow">
+      <feGaussianBlur stdDeviation="30"/>
+    </filter>
+  </defs>
+
+  <!-- Deep Noir Background -->
+  <rect width="500" height="500" fill="#08060a"/>
+
+  <!-- Atmospheric Amber Halo -->
+  <circle cx="250" cy="200" r="180" fill="url(#neonGlow)"/>
+  <circle cx="280" cy="180" r="100" fill="#ff8a20" opacity="0.35" filter="url(#softGlow)"/>
+
+  <!-- Stylized Vintage Coupe / '87 Stingray Silhouette -->
+  <path d="M70 320 Q160 250 250 248 Q340 246 430 320 L450 370 L50 370 Z" fill="#120e14" stroke="#ff8a20" stroke-width="1.5" stroke-opacity="0.5"/>
+  <ellipse cx="250" cy="355" rx="140" ry="25" fill="url(#carReflect)"/>
+
+  <!-- Sleek Golden Typography -->
+  <text x="250" y="420" fill="#ffe394" font-family="'Syne', Arial, sans-serif" font-weight="800" font-size="28" letter-spacing="6" text-anchor="middle">'87 STINGRAY</text>
+  <text x="250" y="450" fill="#8c827b" font-family="Arial, sans-serif" font-weight="600" font-size="11" letter-spacing="3" text-anchor="middle">TORY LANEZ · ALONE AT PROM</text>
+
+  <!-- Subtle Vinyl / Lens Flare Ring -->
+  <circle cx="250" cy="250" r="235" fill="none" stroke="rgba(255, 138, 32, 0.25)" stroke-width="1"/>
+  <circle cx="250" cy="250" r="242" fill="none" stroke="rgba(255, 255, 255, 0.08)" stroke-width="0.75"/>
+</svg>

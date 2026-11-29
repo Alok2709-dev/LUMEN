@@ -1,0 +1,46 @@
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("lumen", {
+  // Settings & Configuration
+  getSettings: () => ipcRenderer.invoke("settings:get"),
+  saveSettings: (patch) => ipcRenderer.invoke("settings:save", patch),
+  onSettingsUpdated: (callback) => ipcRenderer.on("settings:updated", (_e, data) => callback(data)),
+
+  // Window & Display Controls
+  setMode: (mode) => ipcRenderer.invoke("window:set-mode", mode),
+  onModeChanged: (callback) => ipcRenderer.on("mode:changed", (_e, mode) => callback(mode)),
+  setClickThrough: (enabled) => ipcRenderer.invoke("window:set-click-through", enabled),
+  setIgnoreMouse: (ignore) => ipcRenderer.invoke("window:set-ignore-mouse", ignore),
+  minimize: () => ipcRenderer.send("window:minimize"),
+  close: () => ipcRenderer.send("window:close"),
+  openExternal: (url) => ipcRenderer.invoke("window:open-external", url),
+  getDisplays: () => ipcRenderer.invoke("displays:get"),
+  setDisplay: (displayId) => ipcRenderer.invoke("displays:set", displayId),
+
+  // Audio Analysis
+  getAudioSourceId: () => ipcRenderer.invoke("audio:get-source-id"),
+
+  // Spotify Auth & Playback Controls
+  connectSpotify: () => ipcRenderer.invoke("spotify:connect"),
+  disconnectSpotify: () => ipcRenderer.invoke("spotify:disconnect"),
+  currentSpotify: () => ipcRenderer.invoke("spotify:current"),
+  playSpotify: () => ipcRenderer.invoke("spotify:play"),
+  pauseSpotify: () => ipcRenderer.invoke("spotify:pause"),
+  nextSpotify: () => ipcRenderer.invoke("spotify:next"),
+  prevSpotify: () => ipcRenderer.invoke("spotify:previous"),
+  seekSpotify: (ms) => ipcRenderer.invoke("spotify:seek", ms),
+  shuffleSpotify: (state) => ipcRenderer.invoke("spotify:shuffle", state),
+  repeatSpotify: (state) => ipcRenderer.invoke("spotify:repeat", state),
+
+  // Events & Shortcuts
+  onSpotifyStatus: (callback) => ipcRenderer.on("spotify:status", (_e, data) => callback(data)),
+  onToast: (callback) => ipcRenderer.on("toast", (_e, msg) => callback(msg)),
+  onSpotifyTogglePlay: (callback) => ipcRenderer.on("spotify:toggle-play", () => callback()),
+  onSpotifyRemoteNext: (callback) => ipcRenderer.on("spotify:remote-next", () => callback()),
+  onSpotifyRemotePrev: (callback) => ipcRenderer.on("spotify:remote-prev", () => callback()),
+
+  // Auto-Updater API
+  checkForUpdates: () => ipcRenderer.invoke("updater:check"),
+  installUpdate: () => ipcRenderer.invoke("updater:install"),
+  onUpdateStatus: (callback) => ipcRenderer.on("updater:status", (_e, data) => callback(data))
+});

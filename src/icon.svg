@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Background Gradient -->
+    <radialGradient id="bgGrad" cx="50%" cy="50%" r="65%">
+      <stop offset="0%" stop-color="#1c1619"/>
+      <stop offset="60%" stop-color="#0a080c"/>
+      <stop offset="100%" stop-color="#040305"/>
+    </radialGradient>
+
+    <!-- Glowing Core Ring -->
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffe394" stop-opacity="1"/>
+      <stop offset="40%" stop-color="#ff9900" stop-opacity="0.85"/>
+      <stop offset="80%" stop-color="#ff4400" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#ff2200" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Neon Rim Gradient -->
+    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffb834"/>
+      <stop offset="50%" stop-color="#ff6a00"/>
+      <stop offset="100%" stop-color="#ff2200"/>
+    </linearGradient>
+
+    <filter id="neonBlur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="18" result="blur1"/>
+      <feGaussianBlur stdDeviation="8" result="blur2"/>
+      <feMerge>
+        <feMergeNode in="blur1"/>
+        <feMergeNode in="blur2"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Squircle App Icon Base -->
+  <rect x="16" y="16" width="480" height="480" rx="110" fill="url(#bgGrad)"/>
+  <rect x="16" y="16" width="480" height="480" rx="110" fill="none" stroke="url(#rimGrad)" stroke-width="6" opacity="0.85" filter="url(#neonBlur)"/>
+
+  <!-- Ambient Internal Glow -->
+  <circle cx="256" cy="256" r="190" fill="url(#coreGlow)"/>
+
+  <!-- Kinetic Music Wave / Emblem -->
+  <g filter="url(#neonBlur)">
+    <!-- Central Luminous Aperture -->
+    <circle cx="256" cy="256" r="54" fill="#ffffff" opacity="0.95"/>
+    <circle cx="256" cy="256" r="68" fill="none" stroke="#ffb834" stroke-width="8"/>
+
+    <!-- Concentric Ambient Beats -->
+    <circle cx="256" cy="256" r="105" fill="none" stroke="#ff8a20" stroke-width="4" stroke-dasharray="14 10" opacity="0.75"/>
+    <circle cx="256" cy="256" r="140" fill="none" stroke="#ff5500" stroke-width="3" stroke-dasharray="24 16" opacity="0.55"/>
+  </g>
+
+  <!-- Sleek LUMEN Modern Typography Lettermark -->
+  <path d="M228 170 V330 H294" fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" filter="url(#neonBlur)"/>
+</svg>

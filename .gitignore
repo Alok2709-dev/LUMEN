@@ -1,0 +1,18 @@
+# Node dependencies
+node_modules/
+package-lock.json
+
+# Build outputs & installers (compiled on GitHub Actions)
+release/
+dist/
+build/
+
+# Operating System files
+.DS_Store
+Thumbs.db
+*.log
+
+# Environment & Local secrets
+.env
+.env.local
+lumen-settings.json
