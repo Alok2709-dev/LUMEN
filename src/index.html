@@ -201,8 +201,8 @@
         <button class="tab-btn" data-tab="tab-display">Display</button>
         <button class="tab-btn" data-tab="tab-audio">Audio Sync</button>
         <button class="tab-btn" data-tab="tab-lyrics">Lyrics</button>
-        <button class="tab-btn" data-tab="tab-spotify">Spotify</button>
-        <button class="tab-btn" data-tab="tab-system">Windows</button>
+        <button class="tab-btn" data-tab="tab-spotify">Music Service</button>
+        <button class="tab-btn" data-tab="tab-system">System</button>
       </nav>
 
       <div class="drawer-content">
@@ -435,43 +435,78 @@
           </div>
         </section>
 
-        <!-- TAB 5: SPOTIFY OAUTH & CONNECT -->
+        <!-- TAB 5: MUSIC PROVIDER (SPOTIFY & APPLE MUSIC) -->
         <section class="tab-pane" id="tab-spotify">
           <div class="setting-group">
-            <div class="spotify-status-card" id="spotifyStatusCard">
-              <div class="spotify-status-indicator" id="spotifyStatusDot"></div>
-              <div class="spotify-status-text">
-                <div class="title" id="spotifyStatusTitle">Not Connected</div>
-                <div class="subtitle" id="spotifyStatusSubtitle">Connect your Spotify Developer App below</div>
+            <label class="setting-title">ACTIVE MUSIC SERVICE</label>
+            <div class="service-switcher-row">
+              <button class="service-choice-btn active" id="btnServiceSpotify" data-service="spotify">
+                <svg viewBox="0 0 24 24" class="icon"><circle cx="12" cy="12" r="10"/><path d="M8 11.5c3.5-1 6.5-.5 9 1M7.5 14.5c3-.8 5.5-.3 7.5 1M8.5 8.5c4-1 8-.5 10.5 1.5"/></svg>
+                <span>Spotify</span>
+              </button>
+              <button class="service-choice-btn" id="btnServiceAppleMusic" data-service="apple-music">
+                <svg viewBox="0 0 24 24" class="icon"><path d="M9 18V5l12-2v13M9 9l12-2M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg>
+                <span>Apple Music </span>
+              </button>
+            </div>
+          </div>
+
+          <!-- SPOTIFY CONFIGURATION -->
+          <div id="spotifyConfigSection">
+            <div class="setting-group">
+              <div class="spotify-status-card" id="spotifyStatusCard">
+                <div class="spotify-status-indicator" id="spotifyStatusDot"></div>
+                <div class="spotify-status-text">
+                  <div class="title" id="spotifyStatusTitle">Not Connected</div>
+                  <div class="subtitle" id="spotifyStatusSubtitle">Connect your Spotify Developer App below</div>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div class="setting-group">
-            <label class="setting-title">SPOTIFY CLIENT ID</label>
-            <input type="text" id="spotifyClientIdInput" class="lumen-input" placeholder="Paste your 32-character Client ID">
-            <p class="setting-hint">From your Spotify Developer Dashboard (<a href="#" id="linkSpotifyDashboard">developer.spotify.com/dashboard</a>).</p>
-          </div>
-
-          <div class="setting-group">
-            <label class="setting-title">REQUIRED REDIRECT URI</label>
-            <div class="copy-box">
-              <code id="redirectUriText">http://127.0.0.1:43821/callback</code>
-              <button class="copy-btn" id="copyRedirectBtn">Copy</button>
+            <div class="setting-group">
+              <label class="setting-title">SPOTIFY CLIENT ID</label>
+              <input type="text" id="spotifyClientIdInput" class="lumen-input" placeholder="Paste your 32-character Client ID">
+              <p class="setting-hint">From your Spotify Developer Dashboard (<a href="#" id="linkSpotifyDashboard">developer.spotify.com/dashboard</a>).</p>
             </div>
-            <p class="setting-hint">Add this exact URL to your Spotify App's Redirect URIs settings.</p>
-          </div>
 
-          <div class="setting-group">
-            <div class="btn-row">
-              <button class="btn-primary" id="btnConnectSpotify">Connect Spotify</button>
-              <button class="btn-secondary" id="btnDisconnectSpotify">Disconnect</button>
+            <div class="setting-group">
+              <label class="setting-title">REQUIRED REDIRECT URI</label>
+              <div class="copy-box">
+                <code id="redirectUriText">http://127.0.0.1:43821/callback</code>
+                <button class="copy-btn" id="copyRedirectBtn">Copy</button>
+              </div>
+              <p class="setting-hint">Add this exact URL to your Spotify App's Redirect URIs settings.</p>
+            </div>
+
+            <div class="setting-group">
+              <div class="btn-row">
+                <button class="btn-primary" id="btnConnectSpotify">Connect Spotify</button>
+                <button class="btn-secondary" id="btnDisconnectSpotify">Disconnect</button>
+              </div>
+            </div>
+
+            <div class="setting-group info-box">
+              <div class="info-title">Secure PKCE Authorization</div>
+              <p>LUMEN uses industry-standard PKCE OAuth with local callback encryption. Your credentials and tokens are encrypted and never exposed.</p>
             </div>
           </div>
 
-          <div class="setting-group info-box">
-            <div class="info-title">Secure PKCE Authorization</div>
-            <p>LUMEN uses industry-standard PKCE OAuth with local callback encryption. Your credentials and tokens are encrypted with Windows SafeStorage and never exposed.</p>
+          <!-- APPLE MUSIC CONFIGURATION -->
+          <div id="appleMusicConfigSection" style="display: none;">
+            <div class="setting-group">
+              <div class="spotify-status-card apple-music-card" id="appleMusicStatusCard">
+                <div class="spotify-status-indicator active" id="appleMusicStatusDot"></div>
+                <div class="spotify-status-text">
+                  <div class="title" id="appleMusicStatusTitle">Apple Music Connected </div>
+                  <div class="subtitle" id="appleMusicStatusSubtitle">Syncing live playback from Music.app</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-group info-box">
+              <div class="info-title">Zero Setup Required on Mac</div>
+              <p>Play any song in Apple Music (Music.app). LUMEN directly detects the current song, artist, album, and playback position, automatically downloading synchronized 3D kinetic lyrics via LRCLIB.</p>
+            </div>
           </div>
         </section>
 

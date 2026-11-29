@@ -139,6 +139,8 @@ function createWindow() {
     show: false,
     resizable: true,
     hasShadow: false,
+    enableLargerThanScreen: true,
+    fullscreenable: true,
     skipTaskbar: false,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -868,6 +870,95 @@ ipcMain.handle("spotify:previous", async () => spotifyPlayerAction("previous", "
 ipcMain.handle("spotify:seek", async (_e, positionMs) => spotifyPlayerAction(`seek?position_ms=${Math.round(positionMs)}`, "PUT"));
 ipcMain.handle("spotify:shuffle", async (_e, state) => spotifyPlayerAction(`shuffle?state=${!!state}`, "PUT"));
 ipcMain.handle("spotify:repeat", async (_e, state) => spotifyPlayerAction(`repeat?state=${state}`, "PUT")); // "track" | "context" | "off"
+
+// ----------------------------------------------------
+// APPLE MUSIC INTEGRATION (macOS AppleScript & Universal)
+// ----------------------------------------------------
+
+const { execFile } = require("child_process");
+
+function getAppleMusicCurrent() {
+  return new Promise((resolve) => {
+    if (process.platform !== "darwin") {
+      resolve({ connected: false, error: "Apple Music native playback sync is supported on macOS." });
+      return;
+    }
+
+    const script = `
+      if application "Music" is running then
+        tell application "Music"
+          try
+            set pState to (player state as string)
+            if pState is "playing" or pState is "paused" then
+              set tTrack to name of current track
+              set tArtist to artist of current track
+              set tAlbum to album of current track
+              set tPos to player position
+              set tDur to duration of current track
+              return "OK|||" & tTrack & "|||" & tArtist & "|||" & tAlbum & "|||" & tPos & "|||" & tDur & "|||" & pState
+            else
+              return "PAUSED"
+            end if
+          on error
+            return "IDLE"
+          end try
+        end tell
+      else
+        return "NOT_RUNNING"
+      end if
+    `;
+
+    execFile("osascript", ["-e", script], { timeout: 2500 }, (err, stdout) => {
+      if (err || !stdout) {
+        resolve({ connected: false, error: "Music.app not running" });
+        return;
+      }
+      const raw = stdout.trim();
+      if (raw.startsWith("OK|||")) {
+        const parts = raw.split("|||");
+        resolve({
+          connected: true,
+          service: "apple-music",
+          playing: parts[6] === "playing",
+          track: parts[1] || "Unknown Track",
+          artist: parts[2] || "Apple Music",
+          album: parts[3] || "",
+          progressMs: Math.round(parseFloat(parts[4] || "0") * 1000),
+          durationMs: Math.round(parseFloat(parts[5] || "0") * 1000),
+          device: "Apple Music (Mac)"
+        });
+      } else if (raw === "PAUSED" || raw === "IDLE") {
+        resolve({ connected: true, service: "apple-music", playing: false });
+      } else {
+        resolve({ connected: false, error: "Apple Music not running" });
+      }
+    });
+  });
+}
+
+function appleMusicAction(action, arg = null) {
+  return new Promise((resolve, reject) => {
+    if (process.platform !== "darwin") {
+      reject(new Error("Apple Music control only available on macOS"));
+      return;
+    }
+    let script = "";
+    if (action === "playpause") script = 'tell application "Music" to playpause';
+    else if (action === "play") script = 'tell application "Music" to play';
+    else if (action === "pause") script = 'tell application "Music" to pause';
+    else if (action === "next") script = 'tell application "Music" to next track';
+    else if (action === "previous") script = 'tell application "Music" to previous track';
+    else if (action === "seek" && arg !== null) script = `tell application "Music" to set player position to ${arg / 1000}`;
+
+    execFile("osascript", ["-e", script], { timeout: 2500 }, (err) => {
+      if (err) reject(err);
+      else resolve(true);
+    });
+  });
+}
+
+ipcMain.handle("applemusic:current", () => getAppleMusicCurrent());
+ipcMain.handle("applemusic:control", (_e, action, arg) => appleMusicAction(action, arg));
 
 // ----------------------------------------------------
 // AUTO-UPDATER CONFIGURATION (GitHub Releases)

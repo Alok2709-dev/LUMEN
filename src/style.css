@@ -190,19 +190,72 @@ body.mode-desktop .screen-perimeter-glow::before {
   top: 0;
   left: 50%;
   transform: translateX(-50%);
-  width: 190px;
-  height: 32px;
+  width: 210px;
+  height: 34px;
   background: rgba(10, 8, 12, 0.95);
-  border-bottom-left-radius: 14px;
-  border-bottom-right-radius: 14px;
+  border-bottom-left-radius: 18px;
+  border-bottom-right-radius: 18px;
   border: 1px solid var(--primary-color);
   border-top: none;
-  box-shadow: 0 4px 18px rgba(255, 138, 32, 0.3);
+  box-shadow: 0 4px 22px rgba(255, 138, 32, 0.35);
   z-index: 2;
 }
 
 body.notch-active .notch-glow {
   display: block;
+}
+
+/* Service Switcher Row */
+.service-switcher-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.service-choice-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 10px 14px;
+  color: #a39990;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.service-choice-btn .icon {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.service-choice-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.service-choice-btn.active {
+  background: rgba(255, 138, 32, 0.15);
+  border-color: var(--primary-color);
+  color: #ffd885;
+  box-shadow: 0 0 14px rgba(255, 138, 32, 0.2);
+}
+
+.apple-music-card {
+  border-color: rgba(252, 60, 68, 0.4) !important;
+  background: linear-gradient(135deg, rgba(252, 60, 68, 0.12) 0%, rgba(20, 16, 22, 0.6) 100%) !important;
+}
+
+.apple-music-card .spotify-status-indicator {
+  background: #fc3c44 !important;
+  box-shadow: 0 0 12px #fc3c44 !important;
 }
 
 /* Deep Ambient Center Aura */

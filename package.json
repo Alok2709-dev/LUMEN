@@ -1,7 +1,7 @@
 {
   "name": "lumen-desktop",
-  "version": "3.0.0",
-  "description": "LUMEN 3.0 — Premium Ambient Music Experience with 3D Kinetic Lyrics & Edge Glow",
+  "version": "3.1.0",
+  "description": "LUMEN 3.1 — Ambient Music Experience with Apple Music & Spotify Integration, 3D Kinetic Lyrics & Notch Support",
   "main": "main.js",
   "license": "MIT",
   "author": "Alok Shukla <alokshukla2309@gmail.com>",

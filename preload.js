@@ -32,6 +32,11 @@ contextBridge.exposeInMainWorld("lumen", {
   shuffleSpotify: (state) => ipcRenderer.invoke("spotify:shuffle", state),
   repeatSpotify: (state) => ipcRenderer.invoke("spotify:repeat", state),
 
+  // Apple Music Integration (Native macOS & Universal)
+  currentAppleMusic: () => ipcRenderer.invoke("applemusic:current"),
+  controlAppleMusic: (action, arg) => ipcRenderer.invoke("applemusic:control", action, arg),
+  getPlatform: () => process.platform,
+
   // Events & Shortcuts
   onSpotifyStatus: (callback) => ipcRenderer.on("spotify:status", (_e, data) => callback(data)),
   onToast: (callback) => ipcRenderer.on("toast", (_e, msg) => callback(msg)),

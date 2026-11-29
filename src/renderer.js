@@ -16,8 +16,10 @@ let totalDurationMs = 24000;
 let lastSyncTime = Date.now();
 let demoMode = true;
 let demoStartTime = Date.now();
+let activeDemoIndex = 0;
 let pollInterval = null;
 let animationFrameId = null;
+let activeMusicService = "spotify"; // "spotify" | "apple-music"
 
 // Web Audio API State
 let audioCtx = null;
@@ -441,6 +443,65 @@ async function pollSpotify(force = false) {
   }
 }
 
+async function pollAppleMusic(force = false) {
+  try {
+    const res = await window.lumen.currentAppleMusic();
+
+    const titleEl = $("appleMusicStatusTitle");
+    const subEl = $("appleMusicStatusSubtitle");
+
+    if (!res || !res.connected) {
+      if (titleEl) titleEl.textContent = "Apple Music (Not Active)";
+      if (subEl) subEl.textContent = res?.error || "Start Music.app on your Mac";
+      if (demoMode) runDemoProgress();
+      return;
+    }
+
+    if (titleEl) titleEl.textContent = "Apple Music Connected ";
+    if (subEl) subEl.textContent = `Syncing live: ${res.track || "Ready"}`;
+
+    if (!res.track) {
+      if (demoMode) runDemoProgress();
+      return;
+    }
+
+    demoMode = false;
+    currentTrack = res;
+    isPlaying = !!res.playing;
+    totalDurationMs = res.durationMs || 1000;
+
+    const now = Date.now();
+    lastSyncTime = now;
+    localProgressMs = res.progressMs || 0;
+
+    $("trackTitle").textContent = res.track;
+    $("trackArtist").textContent = `${res.artist} · ${res.album || "Apple Music"}`;
+    $("albumArtImg").src = "art.svg";
+    $("hudTitle").textContent = res.track;
+    $("hudArtist").textContent = res.artist;
+    $("hudArt").src = "art.svg";
+
+    $("sourceStatusText").textContent = isPlaying ? "NOW PLAYING · APPLE MUSIC " : "PAUSED · APPLE MUSIC ";
+    updatePlayPauseIcons(isPlaying);
+
+    const trackKey = `${res.track}|${res.artist}`;
+    if (trackKey !== currentTrackKey || force) {
+      currentTrackKey = trackKey;
+      await fetchLyrics(res.track, res.artist, res.album, res.durationMs);
+    }
+  } catch (err) {
+    console.warn("Apple Music poll warning:", err);
+  }
+}
+
+async function pollActiveMusic(force = false) {
+  if (activeMusicService === "apple-music") {
+    await pollAppleMusic(force);
+  } else {
+    await pollSpotify(force);
+  }
+}
+
 function updateSpotifyStatusCard(connected, message) {
   const card = $("spotifyStatusCard");
   const title = $("spotifyStatusTitle");
@@ -840,7 +901,13 @@ function setupEventListeners() {
       const targetMs = fraction * totalDurationMs;
       localProgressMs = targetMs;
 
-      if (!demoMode && settings.connected) {
+      if (activeMusicService === "apple-music") {
+        try {
+          await window.lumen.controlAppleMusic("seek", targetMs);
+        } catch (seekErr) {
+          console.warn("Apple Music seek failed:", seekErr);
+        }
+      } else if (!demoMode && settings.connected) {
         try {
           await window.lumen.seekSpotify(targetMs);
         } catch (seekErr) {
@@ -855,7 +922,14 @@ function setupEventListeners() {
     isPlaying = !isPlaying;
     updatePlayPauseIcons(isPlaying);
 
-    if (!demoMode && settings.connected) {
+    if (activeMusicService === "apple-music") {
+      try {
+        await window.lumen.controlAppleMusic(isPlaying ? "play" : "pause");
+        setTimeout(() => pollActiveMusic(true), 400);
+      } catch (err) {
+        toast(err.message);
+      }
+    } else if (!demoMode && settings.connected) {
       try {
         if (isPlaying) await window.lumen.playSpotify();
         else await window.lumen.pauseSpotify();
@@ -868,10 +942,17 @@ function setupEventListeners() {
   };
 
   const nextTrack = async () => {
-    if (!demoMode && settings.connected) {
+    if (activeMusicService === "apple-music") {
+      try {
+        await window.lumen.controlAppleMusic("next");
+        setTimeout(() => pollActiveMusic(true), 500);
+      } catch (err) {
+        toast(err.message);
+      }
+    } else if (!demoMode && settings.connected) {
       try {
         await window.lumen.nextSpotify();
-        setTimeout(() => pollSpotify(true), 400);
+        setTimeout(() => pollActiveMusic(true), 400);
       } catch (err) {
         toast(err.message);
       }
@@ -883,10 +964,17 @@ function setupEventListeners() {
   };
 
   const prevTrack = async () => {
-    if (!demoMode && settings.connected) {
+    if (activeMusicService === "apple-music") {
+      try {
+        await window.lumen.controlAppleMusic("previous");
+        setTimeout(() => pollActiveMusic(true), 500);
+      } catch (err) {
+        toast(err.message);
+      }
+    } else if (!demoMode && settings.connected) {
       try {
         await window.lumen.prevSpotify();
-        setTimeout(() => pollSpotify(true), 400);
+        setTimeout(() => pollActiveMusic(true), 400);
       } catch (err) {
         toast(err.message);
       }
@@ -929,6 +1017,38 @@ function setupEventListeners() {
   };
 
   $("hudExit").onclick = () => switchMode("desktop");
+
+  // Music Service Switcher (Spotify vs Apple Music)
+  const btnSpotify = $("btnServiceSpotify");
+  const btnAppleMusic = $("btnServiceAppleMusic");
+  const spotifySection = $("spotifyConfigSection");
+  const appleMusicSection = $("appleMusicConfigSection");
+
+  const setServiceUI = (service) => {
+    activeMusicService = service;
+    if (btnSpotify) btnSpotify.classList.toggle("active", service === "spotify");
+    if (btnAppleMusic) btnAppleMusic.classList.toggle("active", service === "apple-music");
+    if (spotifySection) spotifySection.style.display = service === "spotify" ? "block" : "none";
+    if (appleMusicSection) appleMusicSection.style.display = service === "apple-music" ? "block" : "none";
+  };
+
+  if (btnSpotify) {
+    btnSpotify.onclick = () => {
+      setServiceUI("spotify");
+      saveSettingsPatch({ musicService: "spotify" });
+      toast("Music Service: Spotify Active");
+      pollActiveMusic(true);
+    };
+  }
+
+  if (btnAppleMusic) {
+    btnAppleMusic.onclick = () => {
+      setServiceUI("apple-music");
+      saveSettingsPatch({ musicService: "apple-music" });
+      toast("Music Service: Apple Music Active ");
+      pollActiveMusic(true);
+    };
+  }
 
   // Spotify Auth UI
   $("btnConnectSpotify").onclick = async () => {
@@ -1223,6 +1343,32 @@ function onTrialExpired() {
   applySettings(saved);
   await loadMonitorList();
 
+  // Platform Specific Defaults (MacBook Notch & Apple Music)
+  const platform = window.lumen.getPlatform ? window.lumen.getPlatform() : "win32";
+  if (platform === "darwin") {
+    // Auto-enable notch styling for MacBook screens
+    if (saved.notchStyle === undefined) {
+      document.body.classList.add("notch-active");
+      const toggle = $("notchToggle");
+      if (toggle) toggle.checked = true;
+      saveSettingsPatch({ notchStyle: true });
+    }
+    // Auto-select Apple Music if Spotify not connected
+    if (!saved.connected && (!saved.musicService || saved.musicService === "apple-music")) {
+      activeMusicService = "apple-music";
+      const btnSpotify = $("btnServiceSpotify");
+      const btnAppleMusic = $("btnServiceAppleMusic");
+      const spotifySection = $("spotifyConfigSection");
+      const appleMusicSection = $("appleMusicConfigSection");
+      if (btnSpotify) btnSpotify.classList.remove("active");
+      if (btnAppleMusic) btnAppleMusic.classList.add("active");
+      if (spotifySection) spotifySection.style.display = "none";
+      if (appleMusicSection) appleMusicSection.style.display = "block";
+    }
+  } else if (saved.musicService) {
+    activeMusicService = saved.musicService;
+  }
+
   // Initialize Anti-Tamper Licensing & 5-Minute Trial
   await initLicensingEngine();
 
@@ -1236,7 +1382,7 @@ function onTrialExpired() {
   // Start 60 FPS Animation & Interpolation Loop
   animationTick();
 
-  // Poll Spotify every 4 seconds
-  pollSpotify();
-  pollInterval = setInterval(pollSpotify, 4000);
+  // Poll Active Music Service (Spotify or Apple Music) every 3.5 seconds
+  pollActiveMusic();
+  pollInterval = setInterval(pollActiveMusic, 3500);
 })();
