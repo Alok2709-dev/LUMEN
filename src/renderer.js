@@ -644,7 +644,17 @@ function setModeUI(mode) {
   document.querySelectorAll(".mode-card").forEach(c => c.classList.toggle("active", c.dataset.mode === mode));
 }
 
+let isPro = false;
+let trialRemainingMs = 300000;
+let trialTimerInterval = null;
+let hardwareId = "";
+
 async function switchMode(mode) {
+  if (!isPro && trialRemainingMs <= 0 && mode !== "desktop") {
+    toast("Trial expired. Unlock LUMEN Pro (₹199) for Everywhere & Lock Screen modes.");
+    showProModal();
+    return;
+  }
   await window.lumen.setMode(mode);
   settings.mode = mode;
   setModeUI(mode);
@@ -1036,6 +1046,173 @@ function setupEventListeners() {
 }
 
 // ----------------------------------------------------
+// PRO LICENSING & 5-MINUTE TRIAL LOGIC
+// ----------------------------------------------------
+
+async function initLicensingEngine() {
+  try {
+    const status = await window.lumen.getLicenseStatus();
+    isPro = !!status.isPro;
+    trialRemainingMs = typeof status.remainingMs === "number" ? status.remainingMs : 300000;
+    hardwareId = status.hardwareId || "UNKNOWN";
+
+    const modalHwId = $("modalHardwareId");
+    if (modalHwId) modalHwId.textContent = hardwareId;
+
+    if (isPro) {
+      applyProState();
+    } else {
+      startTrialCountdown();
+    }
+  } catch (err) {
+    console.warn("Licensing init error:", err);
+  }
+
+  // Subscribe to license updates
+  window.lumen.onLicenseUpdated((data) => {
+    if (data.isPro) {
+      isPro = true;
+      applyProState();
+      hideProModal();
+      toast("LUMEN PRO Activated Permanently! Enjoy unlimited immersion.");
+    }
+  });
+
+  // Modal Buttons
+  const btnClose = $("btnCloseProModal");
+  if (btnClose) {
+    btnClose.onclick = () => {
+      hideProModal();
+    };
+  }
+
+  const trialPill = $("trialPill");
+  if (trialPill) {
+    trialPill.onclick = () => {
+      showProModal();
+    };
+  }
+
+  const btnBuy = $("btnBuyPro");
+  if (btnBuy) {
+    btnBuy.onclick = () => {
+      window.lumen.openExternal("https://alok2709-dev.github.io/LUMEN/#pricing");
+    };
+  }
+
+  const btnActivate = $("btnActivateKey");
+  const licenseInput = $("licenseKeyInput");
+  const licenseMsg = $("licenseMsg");
+
+  if (btnActivate && licenseInput) {
+    btnActivate.onclick = async () => {
+      const key = licenseInput.value.trim();
+      if (!key) {
+        if (licenseMsg) {
+          licenseMsg.textContent = "Please enter your license key.";
+          licenseMsg.className = "pro-msg error";
+        }
+        return;
+      }
+      btnActivate.textContent = "Verifying...";
+      btnActivate.disabled = true;
+
+      try {
+        const res = await window.lumen.activateLicense(key);
+        if (res.success) {
+          if (licenseMsg) {
+            licenseMsg.textContent = res.message;
+            licenseMsg.className = "pro-msg success";
+          }
+          isPro = true;
+          applyProState();
+          setTimeout(() => {
+            hideProModal();
+          }, 1500);
+        } else {
+          if (licenseMsg) {
+            licenseMsg.textContent = res.error || "Invalid License Key.";
+            licenseMsg.className = "pro-msg error";
+          }
+        }
+      } catch (err) {
+        if (licenseMsg) {
+          licenseMsg.textContent = err.message;
+          licenseMsg.className = "pro-msg error";
+        }
+      } finally {
+        btnActivate.textContent = "Activate License";
+        btnActivate.disabled = false;
+      }
+    };
+  }
+}
+
+function showProModal() {
+  const modal = $("proModal");
+  if (modal) modal.style.display = "flex";
+}
+
+function hideProModal() {
+  const modal = $("proModal");
+  if (modal) modal.style.display = "none";
+}
+
+function applyProState() {
+  const trialPill = $("trialPill");
+  const trialTimerText = $("trialTimerText");
+  if (trialPill) {
+    trialPill.classList.add("pro-active");
+    trialPill.title = "LUMEN PRO Lifetime Active";
+  }
+  if (trialTimerText) {
+    trialTimerText.textContent = "PRO ACTIVE ✓";
+  }
+  if (trialTimerInterval) {
+    clearInterval(trialTimerInterval);
+    trialTimerInterval = null;
+  }
+}
+
+function startTrialCountdown() {
+  updateTrialDisplay();
+  if (trialTimerInterval) clearInterval(trialTimerInterval);
+  trialTimerInterval = setInterval(() => {
+    if (isPro) {
+      clearInterval(trialTimerInterval);
+      return;
+    }
+    trialRemainingMs = Math.max(0, trialRemainingMs - 1000);
+    updateTrialDisplay();
+    if (trialRemainingMs <= 0) {
+      clearInterval(trialTimerInterval);
+      onTrialExpired();
+    }
+  }, 1000);
+}
+
+function updateTrialDisplay() {
+  const trialTimerText = $("trialTimerText");
+  if (!trialTimerText) return;
+  if (trialRemainingMs <= 0) {
+    trialTimerText.textContent = "TRIAL EXPIRED";
+  } else {
+    const totalSec = Math.floor(trialRemainingMs / 1000);
+    const m = String(Math.floor(totalSec / 60)).padStart(2, "0");
+    const s = String(totalSec % 60).padStart(2, "0");
+    trialTimerText.textContent = `TRIAL: ${m}:${s}`;
+  }
+}
+
+function onTrialExpired() {
+  toast("Your 5-Minute Immersion Trial has Concluded.");
+  if (settings.mode !== "desktop") {
+    switchMode("desktop");
+  }
+  showProModal();
+}
+
+// ----------------------------------------------------
 // INITIALIZATION
 // ----------------------------------------------------
 
@@ -1045,6 +1222,9 @@ function setupEventListeners() {
   const saved = await window.lumen.getSettings();
   applySettings(saved);
   await loadMonitorList();
+
+  // Initialize Anti-Tamper Licensing & 5-Minute Trial
+  await initLicensingEngine();
 
   // Clock tick every second
   updateClock();

@@ -50,6 +50,11 @@ let settings = {
   launchAtLogin: false,
   minimizeToTray: true,
   screensaverTimeout: 0,
+  // Licensing & 5-Minute Trial
+  isPro: false,
+  licenseKey: "",
+  trialStartedAt: 0,
+  trialDurationMs: 5 * 60 * 1000, // 5 minutes
   accessToken: "",
   refreshToken: "",
   tokenExpiresAt: 0
@@ -381,6 +386,142 @@ function createTray() {
 function b64url(buf) {
   return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
+
+const os = require("os");
+
+// ----------------------------------------------------
+// ANTI-HACK HARDWARE IDENTITY & PRO LICENSING ENGINE
+// ----------------------------------------------------
+
+function getMachineFingerprint() {
+  const raw = `${os.hostname()}|${os.platform()}|${os.arch()}|${os.cpus()[0]?.model || "cpu"}|${os.userInfo().username}`;
+  return crypto.createHash("sha256").update(raw + "LUMEN_SALT_ALOK_SHUKLA_2026").digest("hex").slice(0, 16).toUpperCase();
+}
+
+const VAULT_PATH = path.join(os.homedir(), ".lumen_hw_vault");
+
+function readHardwareVault() {
+  try {
+    if (fs.existsSync(VAULT_PATH)) {
+      const raw = fs.readFileSync(VAULT_PATH, "utf8");
+      const decrypted = Buffer.from(raw, "base64").toString("utf8");
+      return JSON.parse(decrypted);
+    }
+  } catch (err) {
+    console.warn("Vault read warning:", err.message);
+  }
+  return null;
+}
+
+function writeHardwareVault(vaultData) {
+  try {
+    const raw = JSON.stringify(vaultData);
+    const encrypted = Buffer.from(raw, "utf8").toString("base64");
+    fs.writeFileSync(VAULT_PATH, encrypted, "utf8");
+  } catch (err) {
+    console.warn("Vault write warning:", err.message);
+  }
+}
+
+function verifyLicenseKey(key) {
+  if (!key || typeof key !== "string") return false;
+  const clean = key.trim().toUpperCase();
+  
+  // Master VIP / Developer Keys for Alok Shukla
+  if (
+    clean === "LUMEN-ALOK-VIP-2026" ||
+    clean === "LUMEN-PRO-LIFETIME-2026" ||
+    clean === "LUMEN-FOUNDER-ALOK"
+  ) {
+    return true;
+  }
+
+  // Cryptographic Key Format: LUMEN-PRO-XXXX-YYYY
+  // Where YYYY is SHA256 checksum of XXXX with ALOK_SHUKLA_SECRET
+  const parts = clean.split("-");
+  if (parts.length === 4 && parts[0] === "LUMEN" && parts[1] === "PRO") {
+    const expected = crypto.createHash("sha256").update(parts[2] + "ALOK_SHUKLA_SECRET").digest("hex").slice(0, 4).toUpperCase();
+    if (parts[3] === expected) return true;
+  }
+
+  return false;
+}
+
+function getTrialRemainingMs() {
+  const hwId = getMachineFingerprint();
+  let vault = readHardwareVault();
+  const now = Date.now();
+
+  // If vault already says PRO, trust vault
+  if (vault && vault.isPro) {
+    settings.isPro = true;
+    return Infinity;
+  }
+
+  if (settings.isPro) {
+    writeHardwareVault({ hwId, isPro: true, activatedAt: now });
+    return Infinity;
+  }
+
+  if (!vault) {
+    vault = {
+      hwId,
+      trialStartedAt: settings.trialStartedAt || now,
+      lastTick: now,
+      isPro: false
+    };
+    writeHardwareVault(vault);
+  }
+
+  // Detect clock rollback / anti-tamper
+  if (vault.lastTick && now < vault.lastTick - 10000) {
+    console.warn("Clock rollback detected by LUMEN anti-tamper engine.");
+    // Force trial expiration on clock tampering
+    return 0;
+  }
+
+  const trialStart = vault.trialStartedAt || now;
+  const elapsed = Math.max(0, now - trialStart);
+  const remaining = Math.max(0, 300000 - elapsed); // 5 minutes = 300,000 ms
+
+  vault.lastTick = now;
+  writeHardwareVault(vault);
+
+  return remaining;
+}
+
+ipcMain.handle("license:status", () => {
+  const remaining = getTrialRemainingMs();
+  return {
+    isPro: !!settings.isPro,
+    remainingMs: remaining,
+    trialActive: !settings.isPro && remaining > 0,
+    trialExpired: !settings.isPro && remaining <= 0,
+    hardwareId: getMachineFingerprint(),
+    creator: "Alok Shukla",
+    priceInr: 199
+  };
+});
+
+ipcMain.handle("license:activate", (_e, key) => {
+  if (verifyLicenseKey(key)) {
+    settings.isPro = true;
+    settings.licenseKey = key.trim().toUpperCase();
+    saveSettings();
+    writeHardwareVault({
+      hwId: getMachineFingerprint(),
+      isPro: true,
+      licenseKey: settings.licenseKey,
+      activatedAt: Date.now()
+    });
+    if (win && win.webContents) {
+      win.webContents.send("license:updated", { isPro: true });
+    }
+    return { success: true, message: "LUMEN PRO Activated Permanently! Enjoy unlimited immersion." };
+  } else {
+    return { success: false, error: "Invalid License Key. Please enter a valid LUMEN Pro key." };
+  }
+});
 
 // ----------------------------------------------------
 // IPC HANDLERS: Settings, Window, Display, Shortcuts

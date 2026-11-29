@@ -42,5 +42,10 @@ contextBridge.exposeInMainWorld("lumen", {
   // Auto-Updater API
   checkForUpdates: () => ipcRenderer.invoke("updater:check"),
   installUpdate: () => ipcRenderer.invoke("updater:install"),
-  onUpdateStatus: (callback) => ipcRenderer.on("updater:status", (_e, data) => callback(data))
+  onUpdateStatus: (callback) => ipcRenderer.on("updater:status", (_e, data) => callback(data)),
+
+  // Licensing & 5-Minute Pro Trial API
+  getLicenseStatus: () => ipcRenderer.invoke("license:status"),
+  activateLicense: (key) => ipcRenderer.invoke("license:activate", key),
+  onLicenseUpdated: (callback) => ipcRenderer.on("license:updated", (_e, data) => callback(data))
 });

@@ -29,6 +29,13 @@
         <span class="brand-orb"></span>
         <span class="brand-title">LUMEN</span>
         <span class="brand-badge">3.0</span>
+        <span class="brand-author">by Alok Shukla</span>
+      </div>
+
+      <!-- 5-Minute Immersion Trial Indicator -->
+      <div class="trial-pill" id="trialPill" title="5-Minute Immersion Trial">
+        <span class="t-dot"></span>
+        <span id="trialTimerText">TRIAL: 05:00</span>
       </div>
 
       <nav class="mode-switcher-pills">
@@ -560,6 +567,57 @@
       </div>
 
     </aside>
+
+    <!-- LUMEN PRO 5-Minute Trial Expiry & Activation Modal -->
+    <div class="pro-modal-backdrop" id="proModal" style="display: none;">
+      <div class="pro-modal-card">
+        <button class="pro-modal-close" id="btnCloseProModal" title="Close">×</button>
+        
+        <div class="pro-badge-header">
+          <span class="pro-sparkle">✦</span>
+          <span class="pro-pill-tag">LUMEN PRO</span>
+          <span class="pro-author-tag">by Alok Shukla</span>
+        </div>
+
+        <h2 class="pro-modal-title">Your 5-Minute Immersion Trial has Concluded</h2>
+        <p class="pro-modal-subtitle">Unlock unlimited access to Everywhere Transparent Overlay, Ambient Music Lock Screen, Real-Time Beat Glow, and future constellation themes.</p>
+
+        <div class="pro-pricing-box">
+          <div class="price-left">
+            <span class="price-currency">₹</span>
+            <span class="price-amount">199</span>
+            <span class="price-period">/ Lifetime</span>
+          </div>
+          <div class="price-desc">
+            <span class="p-bold">Windows &amp; macOS Compatible</span>
+            <span class="p-sub">One-time payment · Instant hardware activation · No subscriptions</span>
+          </div>
+        </div>
+
+        <div class="hardware-id-card">
+          <div class="hw-label">Protected Machine Identity (Anti-Tamper):</div>
+          <div class="hw-code" id="modalHardwareId">LUMEN-FINGERPRINT-INITIALIZING</div>
+        </div>
+
+        <div class="pro-activation-form">
+          <input type="text" id="licenseKeyInput" placeholder="Enter License Key (e.g. LUMEN-PRO-XXXX-YYYY)" spellcheck="false" autocomplete="off">
+          <button class="btn-activate-pro" id="btnActivateKey">Activate License</button>
+        </div>
+
+        <div class="pro-msg" id="licenseMsg"></div>
+
+        <div class="pro-modal-actions">
+          <button class="btn-buy-pro" id="btnBuyPro">
+            <span>Get LUMEN Pro License Key (₹199)</span>
+            <svg viewBox="0 0 24 24" class="icon"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+
+        <div class="pro-footer-note">
+          Need help? Contact Alok Shukla · Automatic silent updates included for all licensed copies.
+        </div>
+      </div>
+    </div>
 
     <!-- Interactive Toast Notification Pill -->
     <div class="toast-pill" id="toastPill">Notification</div>
