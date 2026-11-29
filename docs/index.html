@@ -9,6 +9,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Manrope:wght@400;600;700;800&family=Syne:wght@700;800&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <script src="qrcode.min.js" defer></script>
+  <script src="checkout.js" defer></script>
 </head>
 <body>
   <!-- Ambient Screen Glow Background -->
@@ -180,11 +182,84 @@
             <li>✓ All future silent updates included forever</li>
             <li>✓ Direct support from developer Alok Shukla</li>
           </ul>
-          <a href="https://github.com/Alok2709-dev/LUMEN/releases" class="btn btn-primary btn-glow">Get License Key (₹199)</a>
+          <button class="btn btn-primary btn-glow" id="btnOpenCheckout">Get License Key (₹199) →</button>
         </div>
       </div>
     </div>
   </section>
+
+  <!-- Interactive UPI Payment Gateway Modal -->
+  <div class="checkout-modal-backdrop" id="checkoutModal" style="display: none;">
+    <div class="checkout-card">
+      <button class="modal-close-btn" id="btnCloseCheckout" title="Close">×</button>
+
+      <!-- Step 1: UPI QR & Details -->
+      <div id="stepUpiPay">
+        <div class="modal-badge">
+          <span class="m-dot"></span>
+          <span>OFFICIAL LUMEN GATEWAY</span>
+        </div>
+        <h3 class="modal-title">Unlock LUMEN PRO Lifetime</h3>
+        <p class="modal-subtitle">Pay ₹199 once via any UPI app to generate your permanent machine license key.</p>
+
+        <div class="upi-box">
+          <div class="qr-container" id="modalQrCode" title="Scan with any UPI app"></div>
+          <div class="upi-info">
+            <span class="upi-recipient">Payee: Alok Shukla</span>
+            <div class="upi-id-pill">
+              <span id="upiIdText">7398259999@ybl</span>
+              <button class="btn-copy-upi" id="btnCopyUpi" title="Copy UPI ID">Copy</button>
+            </div>
+            <p class="upi-apps-note">Works with Google Pay, PhonePe, Paytm, BHIM, or any UPI banking app.</p>
+          </div>
+        </div>
+
+        <a href="upi://pay?pa=7398259999@ybl&pn=Alok%20Shukla&am=199&cu=INR&tn=LUMEN%20PRO%20License" class="btn btn-primary btn-block" id="btnUpiApp">
+          <span>Pay ₹199 via UPI App ↗</span>
+        </a>
+
+        <div class="modal-divider"><span>ALREADY PAID? CONFIRM BELOW</span></div>
+
+        <!-- Confirm Step (UTR Submission) -->
+        <div class="utr-form">
+          <label for="utrInput">12-Digit UPI Transaction ID / UTR:</label>
+          <div class="input-with-button">
+            <input type="text" id="utrInput" placeholder="e.g. 431289567123" maxlength="22" spellcheck="false">
+            <button class="btn btn-verify" id="btnVerifyUtr">Get Pro Key →</button>
+          </div>
+          <span class="utr-help">📱 Found in your UPI app's payment receipt / transaction details</span>
+          <div class="error-msg" id="checkoutError"></div>
+        </div>
+      </div>
+
+      <!-- Step 2: Instant License Key Delivery -->
+      <div id="stepKeyDelivered" style="display: none;">
+        <div class="success-icon">✓</div>
+        <h3 class="modal-title">Payment Verified!</h3>
+        <p class="modal-subtitle">Here is your official, permanent LUMEN PRO License Key:</p>
+
+        <div class="key-delivery-box">
+          <span class="key-text" id="deliveredKeyText">LUMEN-PRO-XXXX-YYYY</span>
+          <button class="btn-copy-key" id="btnCopyKey">Copy Key</button>
+        </div>
+
+        <div class="key-instructions">
+          <h4>How to activate in LUMEN:</h4>
+          <ol>
+            <li>Launch <b>LUMEN</b> on your computer.</li>
+            <li>Click the amber <b>TRIAL: 05:00</b> pill in the top-right header.</li>
+            <li>Paste your key above into the box and click <b>Activate License</b>!</li>
+          </ol>
+        </div>
+
+        <div class="support-contact">
+          <span>Need direct assistance?</span>
+          <a href="https://wa.me/917398259999?text=Hi%20Alok,%20I%20purchased%20LUMEN%20PRO%20for%20Rs.199." target="_blank" class="whatsapp-link">WhatsApp Alok Shukla (+91 7398259999)</a>
+        </div>
+      </div>
+
+    </div>
+  </div>
 
   <!-- Footer -->
   <footer class="footer">
