@@ -54,6 +54,7 @@ const STATE_STALE_MS = 10000; // ignore a state line older than this
 const BOOT_GRACE_MS = 5000; // keep reporting "pending" this long after a (re)spawn
 const ACK_TIMEOUT_MS = 5000; // control() resolves false if the helper never answers
 const HOUSEKEEPING_MS = 1000;
+const EXIT_DRAIN_MS = 1500; // after 'exit', wait this long for 'close' (pipes drained) at most
 const MAX_LINE_CHARS = 8 * 1024 * 1024;
 const MAX_THUMB_BASE64_CHARS = 2 * 1024 * 1024 + 4096; // ~1.5 MB of image bytes
 const MAX_TEXT_CHARS = 500;
@@ -105,6 +106,15 @@ const POWERSHELL_SCRIPT = String.raw`# LUMEN by Alok Shukla - Universal System M
 # stdout: one compact JSON line per second describing the active media session.
 # stdin : one command per line: playpause | play | pause | next | previous | seek <ms>
 # The helper exits as soon as stdin closes, so it never outlives LUMEN.
+
+# Policy guard - MUST stay the first statement. PCs that enforce AppLocker / WDAC script rules
+# run this file (it lives in %APPDATA%) in Constrained Language Mode, where the New-Object and
+# .NET static calls below throw before any JSON can be written. Report that using only
+# CLM-legal syntax (property access, string concatenation, plain pipeline output) and exit.
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+  '{"type":"fatal","message":"PowerShell language mode is ' + $ExecutionContext.SessionState.LanguageMode + '"}'
+  exit 3
+}
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -671,20 +681,36 @@ function describeSpawnError(err) {
   return `Could not start the Windows media helper: ${truncate(err && err.message ? err.message : err)}`;
 }
 
+// Device-policy blocks. Neither can clear up without an IT policy change, so they are retried
+// at the slowest backoff (BACKOFF_MAX_MS) instead of climbing again from 2 s (see isPolicyBlock).
+const CLM_BLOCKED_MESSAGE =
+  "A device policy (PowerShell Constrained Language Mode) blocks access to Windows media sessions. Use Spotify or Apple Music mode instead.";
+const EXECUTION_POLICY_BLOCKED_MESSAGE =
+  "Windows blocked LUMEN's media helper script (PowerShell execution policy set by Group Policy). Use Spotify or Apple Music mode instead.";
+// Matches the helper's own guard line ("PowerShell language mode is ConstrainedLanguage") and
+// PowerShell's CLM errors ("Cannot create type. Only core types are supported in this language
+// mode.", "Cannot invoke method. Method invocation is supported only on core types ...").
+const CLM_PATTERN = /language mode|ConstrainedLanguage|core types/i;
+const EXECUTION_POLICY_PATTERN =
+  /running scripts is disabled|execution of scripts is disabled|PSSecurityException|UnauthorizedAccess|not digitally signed/i;
+
 function describeFatal(message) {
   const text = String(message || "");
-  if (/language mode|supported only on core types/i.test(text)) {
-    return "A device policy (PowerShell Constrained Language Mode) blocks access to Windows media sessions. Use Spotify or Apple Music mode instead.";
-  }
+  if (CLM_PATTERN.test(text)) return CLM_BLOCKED_MESSAGE;
   return `Windows media sessions are unavailable on this PC: ${truncate(text)}`;
 }
 
-function describeExit(code, signal) {
-  if (/running scripts is disabled|execution of scripts is disabled|PSSecurityException|UnauthorizedAccess|not digitally signed/i.test(win.stderrTail)) {
-    return "Windows blocked LUMEN's media helper script (PowerShell execution policy set by Group Policy). Use Spotify or Apple Music mode instead.";
-  }
+// stderrTail is the safety net for a helper that died before it could print a JSON line.
+function describeExit(code, signal, stderrTail) {
+  const tail = String(stderrTail || "");
+  if (EXECUTION_POLICY_PATTERN.test(tail)) return EXECUTION_POLICY_BLOCKED_MESSAGE;
+  if (CLM_PATTERN.test(tail)) return CLM_BLOCKED_MESSAGE;
   const how = code !== null && code !== undefined ? `exit code ${code}` : `signal ${signal || "unknown"}`;
   return `The Windows media helper stopped unexpectedly (${how}); retrying.`;
+}
+
+function isPolicyBlock(message) {
+  return message === CLM_BLOCKED_MESSAGE || message === EXECUTION_POLICY_BLOCKED_MESSAGE;
 }
 
 function failPendingAcks() {
@@ -757,9 +783,13 @@ function shutdownWindowsHelper() {
 }
 
 // Unexpected exit, spawn error or watchdog kill: schedule a respawn with backoff.
+// A device-policy block skips straight to the ceiling: retrying it every 2-30 s cannot help
+// and only spawns another powershell.exe each time. It still retries once a minute while
+// LUMEN keeps polling, so a lifted policy is picked up without restarting the app.
 function noteHelperFailure(message, uptimeMs) {
   const now = Date.now();
   if (uptimeMs >= HEALTHY_UPTIME_MS) win.backoffMs = BACKOFF_MIN_MS;
+  if (isPolicyBlock(message)) win.backoffMs = BACKOFF_MAX_MS;
   if (message) win.lastError = message;
   const delay = win.backoffMs;
   win.nextSpawnAt = now + delay;
@@ -789,7 +819,8 @@ function handleChildGone(child, info) {
   failPendingAcks();
   const message = info.error
     ? describeSpawnError(info.error)
-    : win.fatalError || (info.signal === "stalled" ? win.lastError : describeExit(info.code, info.signal));
+    : win.fatalError ||
+      (info.signal === "stalled" ? win.lastError : describeExit(info.code, info.signal, win.stderrTail));
   if (info.error) log(message);
   noteHelperFailure(message, uptime);
 }
@@ -907,7 +938,14 @@ function spawnWindowsHelper() {
   }
   if (child.stdin) child.stdin.on("error", () => {}); // EPIPE after the helper exits
   child.on("error", (err) => handleChildGone(child, { error: err }));
-  child.on("exit", (code, signal) => handleChildGone(child, { code, signal }));
+  // Node may emit 'exit' while stdout/stderr still hold the helper's last words (its "fatal"
+  // line, or PowerShell's error text), so the exit is handled on 'close', once both pipes are
+  // drained. The timer is a fallback in case a pipe never closes.
+  child.on("exit", (code, signal) => {
+    child.__lumenExit = { code, signal };
+    unrefTimer(setTimeout(() => handleChildGone(child, { code, signal }), EXIT_DRAIN_MS));
+  });
+  child.on("close", (code, signal) => handleChildGone(child, child.__lumenExit || { code, signal }));
   startHousekeeping();
 }
 
@@ -940,7 +978,7 @@ function controlWindows(commandLine) {
   win.lastAccess = Date.now();
   ensureWindowsHelper();
   const child = win.child;
-  if (!child || !child.stdin || child.stdin.destroyed || child.stdin.writable === false) {
+  if (!child || child.__lumenExit || !child.stdin || child.stdin.destroyed || child.stdin.writable === false) {
     return Promise.resolve(false);
   }
   const seq = ++win.seq; // the helper numbers non-empty stdin lines the same way
@@ -1327,6 +1365,7 @@ const _internals = {
     STATE_STALE_MS,
     BOOT_GRACE_MS,
     ACK_TIMEOUT_MS,
+    EXIT_DRAIN_MS,
     MAC_OSASCRIPT_TIMEOUT_MS,
     MAC_PROCESS_CACHE_MS,
     STDERR_MAX_PER_WINDOW,
@@ -1350,6 +1389,11 @@ const _internals = {
   mapMacRecord,
   writeHelperScript,
   resolvePowerShellPath,
+  describeFatal,
+  describeExit,
+  isPolicyBlock,
+  CLM_BLOCKED_MESSAGE,
+  EXECUTION_POLICY_BLOCKED_MESSAGE,
   // dependency injection
   setChildProcess(impl) {
     childProcess = impl || require("child_process");
