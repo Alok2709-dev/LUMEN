@@ -1,6 +1,8 @@
 /* ==========================================================================
-   LUMEN 3.0 — Renderer Process Engine
-   Audio Reactive Visualizer, Reel 3D Kinetic Lyrics & Spotify Integration
+   LUMEN 4.0 by Alok Shukla — Renderer Process Engine
+   "Cosmic Constellation & 120 FPS ProMotion" Edition
+   Audio Reactive Visualizer, Reel 3D Kinetic Lyrics, Constellation Starfield,
+   Chameleon Album-Art Glow, Dynamic Pill & Spotify / Apple Music / System Media
    ========================================================================== */
 
 const $ = (id) => document.getElementById(id);
@@ -19,15 +21,64 @@ let demoStartTime = Date.now();
 let activeDemoIndex = 0;
 let pollInterval = null;
 let animationFrameId = null;
-let activeMusicService = "spotify"; // "spotify" | "apple-music"
+let activeMusicService = "spotify"; // "spotify" | "apple-music" | "universal"
 
 // Web Audio API State
 let audioCtx = null;
 let analyserNode = null;
 let audioStream = null;
 let audioDataArray = null;
-let beatHistory = [];
 let audioActive = false;
+
+// Shared per-frame audio energy (0..1) consumed by the glow, Constellation and Dynamic Pill
+const audioState = { bass: 0, mid: 0, treble: 0, beat: 0 };
+let bassAverage = 0; // time-based rolling bass average for beat detection
+let lastAudioSampleAt = 0;
+const cssVarCache = Object.create(null);
+
+// 120 FPS ProMotion engine state (frame-rate independent delta-time loop)
+const MODES = ["desktop", "everywhere", "ambient-lock", "pill"];
+let lastFrameAt = 0;
+let lastRenderAt = 0;
+let fpsFrames = 0;
+let fpsWindowStart = 0;
+let measuredFps = 0;
+let seekTrackWidth = 0;
+let lastElapsedSecond = -1;
+let lastDurationSecond = -1;
+
+// Lyrics DOM diffing (only touch innerHTML when the line / style changes)
+let lyricRenderKey = "";
+let renderedLineRef = null;
+let renderedWordEls = [];
+let renderedActiveWord = -2;
+let lyricsVersion = 0;
+let lastLyricLinesRef = null;
+let lyricsRequestToken = 0;
+let anchorRefreshAt = 0;
+
+// LUMEN 4.0 modules (each optional: the app keeps working if a script fails to load)
+let constellation = null;
+let colorTween = null;
+let dynamicPill = null;
+let artPalette = null; // { primary, secondary } extracted from the current artwork
+let paletteToken = 0;
+let currentArtSrc = "";
+let lastThemeTargetKey = "";
+let prevChameleonState = null;
+let uiMode = null; // mode currently rendered by setModeUI
+let startupFrameRateMode = "auto"; // GPU flags the app was launched with
+
+// Lyrics Sync Offset nudges (LRC convention: + = lyrics earlier). Clamped to ±10s.
+function adjustLyricOffset(delta) {
+  const current = Number(settings.lyricOffset) || 0;
+  const next = Math.max(-10, Math.min(10, Math.round((current + delta) * 10) / 10));
+  settings.lyricOffset = next; // instant feedback; persisted below
+  lyricRenderKey = "";
+  saveSettingsPatch({ lyricOffset: next });
+  toast(`Lyrics sync ${formatOffset(next)}${next > 0 ? " (earlier)" : next < 0 ? " (later)" : ""}`);
+}
+let controls = { togglePlay: null, nextTrack: null, prevTrack: null };
 
 // Signature Demo Tracks (matching Instagram Reel references)
 const demoTracks = [
@@ -140,8 +191,24 @@ async function initAudioEngine() {
   }
 }
 
-// Update Real-time Frequency Spectrum & Dynamic Glow Variables
-function processAudioReactivity() {
+// Write a CSS custom property only when it actually changes (avoids 120Hz style churn)
+function setCssVar(name, value) {
+  if (cssVarCache[name] === value) return;
+  cssVarCache[name] = value;
+  document.documentElement.style.setProperty(name, value);
+}
+
+// The analyser is sampled at most ~60 times per second so beat detection and
+// Web Audio smoothing behave identically on 60, 120, 144 and 240Hz displays.
+const AUDIO_SAMPLE_INTERVAL_MS = 16;
+const BASS_AVERAGE_TAU_MS = 300; // ≈ the old 25-frame window at 60 FPS
+
+// Update Real-time Frequency Spectrum & Dynamic Glow Variables (frame-rate independent)
+function processAudioReactivity(now) {
+  if (now - lastAudioSampleAt < AUDIO_SAMPLE_INTERVAL_MS && lastAudioSampleAt !== 0) return;
+  const sampleDt = lastAudioSampleAt ? Math.min(250, now - lastAudioSampleAt) : AUDIO_SAMPLE_INTERVAL_MS;
+  lastAudioSampleAt = now;
+
   let bassEnergy = 0;
   let midEnergy = 0;
   let trebleEnergy = 0;
@@ -165,26 +232,24 @@ function processAudioReactivity() {
     for (let i = 31; i <= 90; i++) tSum += audioDataArray[i];
     trebleEnergy = (tSum / 60) / 255;
 
-    // Beat Detection: Compare instantaneous bass with rolling average
-    beatHistory.push(bassEnergy);
-    if (beatHistory.length > 25) beatHistory.shift();
-    const avgBass = beatHistory.reduce((a, b) => a + b, 0) / beatHistory.length;
-
+    // Beat Detection: compare instantaneous bass with a time-based rolling average
+    if (bassAverage === 0) bassAverage = bassEnergy;
     const beatThreshold = (settings.beatSensitivity ?? 1.1) * 1.25;
-    if (bassEnergy > avgBass * beatThreshold && bassEnergy > 0.35) {
-      beatFlash = Math.min(1, (bassEnergy - avgBass) * 2.2);
+    if (bassEnergy > bassAverage * beatThreshold && bassEnergy > 0.35) {
+      beatFlash = Math.min(1, (bassEnergy - bassAverage) * 2.2);
     }
+    bassAverage += (bassEnergy - bassAverage) * (1 - Math.exp(-sampleDt / BASS_AVERAGE_TAU_MS));
 
-    drawSpectrumCanvas(audioDataArray);
+    if (isSpectrumVisible()) drawSpectrumCanvas(audioDataArray);
   } else {
-    // Procedural Fallback Ambient Pulse (musical breathing)
+    // Procedural Fallback Ambient Pulse (musical breathing, time-based)
     if (isPlaying) {
-      const now = Date.now() / 1000;
+      const t = Date.now() / 1000;
       const speed = settings.pulseSpeed ?? 1.0;
-      const sine = Math.sin(now * 2.5 * speed);
+      const sine = Math.sin(t * 2.5 * speed);
       bassEnergy = 0.35 + 0.3 * Math.max(0, sine);
-      midEnergy = 0.3 + 0.2 * Math.cos(now * 1.8 * speed);
-      trebleEnergy = 0.2 + 0.15 * Math.sin(now * 4.0 * speed);
+      midEnergy = 0.3 + 0.2 * Math.cos(t * 1.8 * speed);
+      trebleEnergy = 0.2 + 0.15 * Math.sin(t * 4.0 * speed);
       if (sine > 0.92) beatFlash = 0.5;
     } else {
       bassEnergy = 0.15;
@@ -194,15 +259,26 @@ function processAudioReactivity() {
     }
   }
 
+  audioState.bass = bassEnergy;
+  audioState.mid = midEnergy;
+  audioState.treble = trebleEnergy;
+  audioState.beat = beatFlash;
+
   // Apply multipliers from user settings
   const bassMulti = settings.bassSensitivity ?? 1.2;
   const computedBass = Math.min(2.5, 0.7 + bassEnergy * 0.9 * bassMulti);
   const computedMid = Math.min(2.0, 0.8 + midEnergy * 0.8);
 
-  const rootStyle = document.documentElement.style;
-  rootStyle.setProperty("--audio-bass-boost", computedBass.toFixed(3));
-  rootStyle.setProperty("--audio-beat-flash", beatFlash.toFixed(3));
-  rootStyle.setProperty("--audio-mid-boost", computedMid.toFixed(3));
+  setCssVar("--audio-bass-boost", computedBass.toFixed(3));
+  setCssVar("--audio-beat-flash", beatFlash.toFixed(3));
+  setCssVar("--audio-mid-boost", computedMid.toFixed(3));
+}
+
+// The spectrum monitor only exists in Settings > Audio Sync; skip drawing it otherwise
+function isSpectrumVisible() {
+  const drawer = $("settingsDrawer");
+  const pane = $("tab-audio");
+  return !!(drawer && pane && drawer.classList.contains("open") && pane.classList.contains("active"));
 }
 
 function drawSpectrumCanvas(data) {
@@ -216,20 +292,130 @@ function drawSpectrumCanvas(data) {
 
   const numBars = 32;
   const barWidth = (w / numBars) - 2;
+  const colors = getEffectiveColors();
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, colors.primary);
+  grad.addColorStop(1, colors.secondary);
+  ctx.fillStyle = grad;
 
   for (let i = 0; i < numBars; i++) {
     const val = data[i * 2] / 255;
     const barHeight = Math.max(3, val * (h - 8));
     const x = i * (barWidth + 2);
     const y = h - barHeight;
-
-    const grad = ctx.createLinearGradient(0, y, 0, h);
-    grad.addColorStop(0, settings.primaryColor || "#ff8a20");
-    grad.addColorStop(1, settings.secondaryColor || "#ff3b00");
-
-    ctx.fillStyle = grad;
     ctx.fillRect(x, y, barWidth, barHeight);
   }
+}
+
+// ----------------------------------------------------
+// CHAMELEON THEME COLORS (manual theme or album-art palette, smoothly tweened)
+// ----------------------------------------------------
+
+function hexToRgbString(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim());
+  if (!m) return "255, 138, 32";
+  const n = parseInt(m[1], 16);
+  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+}
+
+function getManualColors() {
+  return {
+    primary: settings.primaryColor || "#ff8a20",
+    secondary: settings.secondaryColor || "#ff3b00"
+  };
+}
+
+function getTargetColors() {
+  if (settings.chameleon && artPalette) return { primary: artPalette.primary, secondary: artPalette.secondary };
+  return getManualColors();
+}
+
+function getEffectiveColors() {
+  if (colorTween) return { primary: colorTween.primary, secondary: colorTween.secondary };
+  return getTargetColors();
+}
+
+// Push the current (possibly mid-tween) colors to CSS + Constellation + Dynamic Pill
+function applyThemeColors() {
+  const { primary, secondary } = getEffectiveColors();
+  setCssVar("--primary-color", primary);
+  setCssVar("--secondary-color", secondary);
+  setCssVar("--primary-rgb", colorTween && colorTween.primaryRgb ? colorTween.primaryRgb : hexToRgbString(primary));
+  setCssVar("--secondary-rgb", colorTween && colorTween.secondaryRgb ? colorTween.secondaryRgb : hexToRgbString(secondary));
+  if (constellation) constellation.setColors(primary, secondary);
+}
+
+// Retarget the theme. durationMs: ~180ms for color-picker drags, ~1200ms for song changes.
+// Re-targeting to the same colors is a no-op so a running morph is never restarted.
+function refreshThemeTarget(durationMs = 1200) {
+  const target = getTargetColors();
+  const key = `${target.primary}|${target.secondary}`;
+  if (key === lastThemeTargetKey) return;
+  lastThemeTargetKey = key;
+  const Tween = window.LumenChameleon && window.LumenChameleon.ColorTween;
+  if (!Tween) {
+    colorTween = null;
+    applyThemeColors();
+    return;
+  }
+  if (!colorTween || durationMs <= 0) {
+    colorTween = new Tween(target.primary, target.secondary);
+  } else {
+    colorTween.setTarget(target.primary, target.secondary, durationMs);
+  }
+  applyThemeColors();
+}
+
+// Album artwork changed (or Chameleon toggled): extract its two most vibrant colors
+async function updateArtPalette() {
+  const token = ++paletteToken;
+  if (!settings.chameleon || !window.LumenChameleon) {
+    artPalette = null;
+    refreshThemeTarget(900);
+    return;
+  }
+  const original = currentArtSrc || "art.svg";
+  let src = original;
+  try {
+    if (/^https:/i.test(src)) {
+      src = await window.lumen.fetchArtwork(src);
+    }
+    const palette = src ? await window.LumenChameleon.extractPalette(src, { cacheKey: original.slice(0, 1024) }) : null;
+    if (token !== paletteToken) return; // a newer song already took over
+    artPalette = palette || null;
+  } catch (err) {
+    console.warn("Chameleon palette notice:", err.message);
+    if (token !== paletteToken) return;
+    artPalette = null;
+  }
+  refreshThemeTarget(1200);
+}
+
+// Single entry point for every artwork change (Spotify, Apple Music, System Media, demo)
+function setArtwork(src) {
+  const finalSrc = src || "art.svg";
+  if (finalSrc === currentArtSrc) return;
+  currentArtSrc = finalSrc;
+  const big = $("albumArtImg");
+  const hud = $("hudArt");
+  if (big) big.src = finalSrc;
+  if (hud) hud.src = finalSrc;
+  if (settings.chameleon) updateArtPalette();
+}
+
+// Write now-playing text only when it changes (pollers run every 1.5–3.5s, the loop at 120Hz)
+function setTextIfChanged(id, text) {
+  const el = $(id);
+  if (el && el.textContent !== text) el.textContent = text;
+}
+
+function updateNowPlayingUI(title, artist, album, image) {
+  setTextIfChanged("trackTitle", title);
+  setTextIfChanged("trackArtist", album ? `${artist} · ${album}` : artist);
+  setTextIfChanged("hudTitle", title);
+  setTextIfChanged("hudArtist", artist);
+  setArtwork(image);
+  if (dynamicPill) dynamicPill.setTrack({ title, artist, art: currentArtSrc });
 }
 
 // ----------------------------------------------------
@@ -276,94 +462,223 @@ function classifyWordStyle(word, index, totalWords) {
   return "standard";
 }
 
-function renderCinematicLyrics(progressSec) {
-  if (!lyricLines || lyricLines.length === 0) return;
-
-  let activeIndex = 0;
-  for (let i = 0; i < lyricLines.length; i++) {
-    if (lyricLines[i].time <= progressSec) {
-      activeIndex = i;
+// Binary search: last line whose timestamp has been reached (lines are sorted by time)
+function findActiveLineIndex(t) {
+  let lo = 0;
+  let hi = lyricLines.length - 1;
+  let found = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (lyricLines[mid].time <= t) {
+      found = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
     }
   }
+  return found;
+}
 
-  const current = lyricLines[activeIndex];
-  const prev = lyricLines[activeIndex - 1];
-  const next = lyricLines[activeIndex + 1];
-
-  const prevEl = $("lyricPrev");
+// Build the current line's DOM once per line change (never per frame)
+function buildLyricLine(text, styleMode) {
   const currentEl = $("lyricCurrent");
-  const nextEl = $("lyricNext");
-
-  if (prevEl) prevEl.textContent = prev ? prev.text : "";
-  if (nextEl) nextEl.textContent = next ? next.text : "";
-
-  if (!current) return;
-
-  const words = current.text.trim().split(/\s+/);
-  const nextTime = next ? next.time : current.time + 4.5;
-  const lineDuration = Math.max(1.8, nextTime - current.time);
-  const timeIntoLine = Math.max(0, progressSec - current.time);
-  const lineProgressFraction = Math.min(0.99, timeIntoLine / lineDuration);
-
-  // Active word interpolation
-  let activeWordIndex = 0;
-  if (settings.wordHighlight !== false) {
-    activeWordIndex = Math.min(words.length - 1, Math.floor(lineProgressFraction * words.length));
-  }
-
-  const styleMode = settings.lyricStyle || "reel-3d";
+  if (!currentEl) return;
+  const words = String(text).trim().split(/\s+/).filter(Boolean);
+  let html;
 
   if (styleMode === "reel-3d") {
-    currentEl.innerHTML = words.map((w, idx) => {
-      const styleClass = classifyWordStyle(w, idx, words.length);
-      const isActive = idx <= activeWordIndex ? "active" : "";
-      return `<span class="lyric-word ${styleClass} ${isActive}">${escapeHtml(w)}</span>`;
-    }).join(" ");
+    html = words.map((w, idx) =>
+      `<span class="lyric-word ${classifyWordStyle(w, idx, words.length)}">${escapeHtml(w)}</span>`
+    ).join(" ");
   } else if (styleMode === "cinematic") {
-    currentEl.innerHTML = words.map((w, idx) => {
-      const isLit = idx <= activeWordIndex ? "color:#fff;text-shadow:0 0 25px #ffb834;" : "color:rgba(255,225,195,0.4);";
-      return `<span style="display:inline-block;margin:0 4px;${isLit}">${escapeHtml(w)}</span>`;
-    }).join(" ");
+    html = words.map((w) => `<span class="cin-word">${escapeHtml(w)}</span>`).join(" ");
+  } else if (styleMode === "constellation") {
+    // Luminous floating cosmic typography; --i staggers the rise-in and float phase per word
+    html = words.map((w, idx) =>
+      `<span class="cosmic-word" style="--i:${idx}">${escapeHtml(w)}</span>`
+    ).join(" ");
   } else {
     // Minimalist Gold
-    currentEl.innerHTML = `<span style="color:#ffe082;text-shadow:0 0 20px rgba(255,224,130,0.5);">${escapeHtml(current.text)}</span>`;
+    html = `<span class="minimal-line">${escapeHtml(text)}</span>`;
+  }
+
+  currentEl.innerHTML = html;
+  renderedWordEls = styleMode === "minimal" ? [] : Array.from(currentEl.children);
+
+  // Gentle line entrance (restart the CSS animation)
+  currentEl.classList.remove("line-enter");
+  void currentEl.offsetWidth;
+  currentEl.classList.add("line-enter");
+}
+
+// Toggle active/lit classes on the existing word spans (cheap, no innerHTML)
+function applyActiveWord(activeWord, styleMode) {
+  const litClass = styleMode === "cinematic" ? "lit" : "active";
+  for (let i = 0; i < renderedWordEls.length; i++) {
+    const el = renderedWordEls[i];
+    el.classList.toggle(litClass, i <= activeWord);
+    if (styleMode === "constellation") el.classList.toggle("current", i === activeWord);
   }
 }
 
-async function fetchLyrics(track, artist, album, durationMs) {
-  const sourceLabel = $("lyricsSourceLabel");
-  try {
-    const url = new URL("https://lrclib.net/api/get");
-    url.searchParams.set("track_name", track);
-    url.searchParams.set("artist_name", artist);
-    if (album) url.searchParams.set("album_name", album);
-    if (durationMs) url.searchParams.set("duration", String(Math.round(durationMs / 1000)));
+function renderCinematicLyrics(progressSec) {
+  if (!lyricLines || lyricLines.length === 0) return;
 
-    const res = await fetch(url.toString(), {
-      headers: { "Lrclib-Client": "LUMEN/3.0.0 (Windows Ambient Music Companion)" }
+  if (lyricLines !== lastLyricLinesRef) {
+    lastLyricLinesRef = lyricLines;
+    lyricsVersion++;
+  }
+
+  // Lyrics Sync Offset (LRC convention: positive = lyrics appear earlier)
+  const t = progressSec + (Number(settings.lyricOffset) || 0);
+  const activeIndex = findActiveLineIndex(t);
+  const current = lyricLines[activeIndex];
+  if (!current) return;
+  const prev = lyricLines[activeIndex - 1];
+  const next = lyricLines[activeIndex + 1];
+  const styleMode = settings.lyricStyle || "reel-3d";
+
+  // Rebuild DOM only when the line or the style actually changes
+  const lineKey = `${lyricsVersion}|${activeIndex}|${styleMode}`;
+  if (lineKey !== lyricRenderKey || renderedLineRef !== current) {
+    lyricRenderKey = lineKey;
+    renderedLineRef = current;
+    setTextIfChanged("lyricPrev", prev ? prev.text : "");
+    setTextIfChanged("lyricNext", next ? next.text : "");
+    buildLyricLine(current.text, styleMode);
+    renderedActiveWord = -2;
+    if (dynamicPill) dynamicPill.setLyric(current.text);
+  }
+
+  // Active word interpolation (class toggles only when the index changes)
+  const wordCount = Math.max(1, renderedWordEls.length);
+  const nextTime = next ? next.time : current.time + 4.5;
+  const lineDuration = Math.max(1.8, nextTime - current.time);
+  const lineProgressFraction = Math.min(0.99, Math.max(0, t - current.time) / lineDuration);
+  const activeWord = settings.wordHighlight === false
+    ? wordCount - 1
+    : Math.min(wordCount - 1, Math.floor(lineProgressFraction * wordCount));
+
+  if (activeWord !== renderedActiveWord) {
+    renderedActiveWord = activeWord;
+    applyActiveWord(activeWord, styleMode);
+    anchorRefreshAt = 0; // re-wire constellation lines to the new word on the next frame
+  }
+}
+
+// Constellation: wire the sung word (and the two before it) into the starfield
+function refreshConstellationAnchors() {
+  const canvas = $("constellationCanvas");
+  if (!constellation || !canvas) return;
+  const base = canvas.getBoundingClientRect();
+  const anchors = [];
+  const strengths = [1, 0.45, 0.22];
+  for (let k = 0; k < strengths.length; k++) {
+    const el = renderedWordEls[renderedActiveWord - k];
+    if (!el) break;
+    const r = el.getBoundingClientRect();
+    if (!r.width) continue;
+    anchors.push({
+      x: r.left + r.width / 2 - base.left,
+      y: r.top + r.height / 2 - base.top,
+      strength: strengths[k]
     });
+  }
+  constellation.setAnchors(anchors);
+}
 
-    if (!res.ok) throw new Error("Lyrics not found on LRCLIB");
-    const data = await res.json();
+const LRCLIB_HEADERS = { "Lrclib-Client": "LUMEN/4.0.0 (Ambient Music Companion by Alok Shukla)" };
 
-    if (data.syncedLyrics) {
-      lyricLines = parseLrc(data.syncedLyrics);
-      if (sourceLabel) sourceLabel.textContent = "SYNCED LYRICS · LRCLIB";
-    } else if (data.plainLyrics) {
-      lyricLines = data.plainLyrics.split(/\r?\n/).filter(Boolean).map((text, i) => ({
-        time: i * 4.2,
-        text
-      }));
-      if (sourceLabel) sourceLabel.textContent = "UNSYNCED LYRICS · ESTIMATED TIMING";
-    } else {
-      throw new Error("No lyrics available");
+// Browser / YouTube titles often carry "(Official Video)" etc. which break lyric matching
+function cleanTitleForLyrics(title) {
+  const cleaned = String(title || "")
+    .replace(/\s*[([][^)\]]*(official|video|lyric|audio|visuali[sz]er|remaster|\bhd\b|\b4k\b|\bmv\b)[^)\]]*[)\]]/gi, "")
+    .replace(/\s+-\s+(official|lyric)s?\b.*$/i, "")
+    .trim();
+  return cleaned || String(title || "");
+}
+
+function cleanArtistForLyrics(artist) {
+  return String(artist || "").replace(/\s*-\s*Topic$/i, "").replace(/VEVO$/i, "").trim();
+}
+
+async function lrclibGet(track, artist, album, durationMs) {
+  const url = new URL("https://lrclib.net/api/get");
+  url.searchParams.set("track_name", track);
+  url.searchParams.set("artist_name", artist);
+  if (album) url.searchParams.set("album_name", album);
+  if (durationMs) url.searchParams.set("duration", String(Math.round(durationMs / 1000)));
+  const res = await fetch(url.toString(), { headers: LRCLIB_HEADERS });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+// Fallback for sources without album/duration (browsers, YouTube Music): pick the closest match
+async function lrclibSearch(track, artist, durationMs) {
+  if (!track) return null;
+  const url = new URL("https://lrclib.net/api/search");
+  url.searchParams.set("track_name", track);
+  if (artist) url.searchParams.set("artist_name", artist);
+  const res = await fetch(url.toString(), { headers: LRCLIB_HEADERS });
+  if (!res.ok) return null;
+  const list = await res.json();
+  if (!Array.isArray(list) || list.length === 0) return null;
+  const targetSec = durationMs ? durationMs / 1000 : 0;
+  let best = null;
+  let bestScore = Infinity;
+  for (const item of list.slice(0, 20)) {
+    if (!item || (!item.syncedLyrics && !item.plainLyrics)) continue;
+    const diff = targetSec && item.duration ? Math.abs(item.duration - targetSec) : 0;
+    if (targetSec && item.duration && diff > 10 && item.syncedLyrics) continue; // wrong version
+    const score = (item.syncedLyrics ? 0 : 50) + diff;
+    if (score < bestScore) {
+      bestScore = score;
+      best = item;
+    }
+  }
+  return best;
+}
+
+async function fetchLyrics(track, artist, album, durationMs) {
+  const token = ++lyricsRequestToken;
+  const sourceLabel = $("lyricsSourceLabel");
+  const cleanTrack = cleanTitleForLyrics(track);
+  const cleanArtist = cleanArtistForLyrics(artist);
+  let data = null;
+
+  try {
+    data = await lrclibGet(cleanTrack, cleanArtist, album, durationMs);
+    if (!data || (!data.syncedLyrics && !data.plainLyrics)) {
+      data = await lrclibSearch(cleanTrack, cleanArtist, durationMs);
+    }
+    // "Artist - Title" style titles (common for browser tabs)
+    if (!data && cleanTrack.includes(" - ")) {
+      const parts = cleanTrack.split(" - ");
+      data = await lrclibSearch(parts.slice(1).join(" - ").trim(), parts[0].trim(), durationMs);
     }
   } catch (err) {
     console.warn("Lyrics fetch notice:", err.message);
+    data = null;
+  }
+
+  if (token !== lyricsRequestToken) return; // the song changed while we were fetching
+
+  if (data && data.syncedLyrics) {
+    lyricLines = parseLrc(data.syncedLyrics);
+    if (sourceLabel) sourceLabel.textContent = "SYNCED LYRICS · LRCLIB";
+  } else if (data && data.plainLyrics) {
+    lyricLines = data.plainLyrics.split(/\r?\n/).filter(Boolean).map((text, i) => ({
+      time: i * 4.2,
+      text
+    }));
+    if (sourceLabel) sourceLabel.textContent = "UNSYNCED LYRICS · ESTIMATED TIMING";
+  } else {
     // Use fallback lyric line
     lyricLines = [{ time: 0, text: track }];
     if (sourceLabel) sourceLabel.textContent = "INSTRUMENTAL / METADATA ONLY";
   }
+
+  if (!lyricLines.length) lyricLines = [{ time: 0, text: track }];
 }
 
 // ----------------------------------------------------
@@ -420,15 +735,10 @@ async function pollSpotify(force = false) {
     lastSyncTime = now;
     localProgressMs = res.progressMs || 0;
 
-    // Update UI elements
-    $("trackTitle").textContent = res.track;
-    $("trackArtist").textContent = `${res.artist} · ${res.album}`;
-    $("albumArtImg").src = res.image || "art.svg";
-    $("hudTitle").textContent = res.track;
-    $("hudArtist").textContent = res.artist;
-    $("hudArt").src = res.image || "art.svg";
+    // Update UI elements (text/art only when changed)
+    updateNowPlayingUI(res.track, res.artist, res.album, res.image);
 
-    $("sourceStatusText").textContent = isPlaying ? "NOW PLAYING · SPOTIFY" : "PAUSED · SPOTIFY";
+    setTextIfChanged("sourceStatusText", isPlaying ? "NOW PLAYING · SPOTIFY" : "PAUSED · SPOTIFY");
     updatePlayPauseIcons(isPlaying);
 
     const trackKey = `${res.track}|${res.artist}`;
@@ -472,12 +782,7 @@ async function pollAppleMusic(force = false) {
     lastSyncTime = now;
     localProgressMs = res.progressMs || 0;
 
-    $("trackTitle").textContent = res.track;
-    $("trackArtist").textContent = `${res.artist} · ${res.album || "Apple Music"}`;
-    $("albumArtImg").src = "art.svg";
-    $("hudTitle").textContent = res.track;
-    $("hudArtist").textContent = res.artist;
-    $("hudArt").src = "art.svg";
+    updateNowPlayingUI(res.track, res.artist, res.album || "Apple Music", "art.svg");
 
     $("sourceStatusText").textContent = isPlaying ? "NOW PLAYING · APPLE MUSIC " : "PAUSED · APPLE MUSIC ";
     updatePlayPauseIcons(isPlaying);
@@ -492,12 +797,110 @@ async function pollAppleMusic(force = false) {
   }
 }
 
+// ----------------------------------------------------
+// UNIVERSAL SYSTEM MEDIA (Zero-Setup: Windows SMTC / macOS Spotify + Music)
+// ----------------------------------------------------
+
+function updateUniversalStatusCard(connected, title, subtitle) {
+  const card = $("universalStatusCard");
+  if (card) card.classList.toggle("disconnected", !connected);
+  setTextIfChanged("universalStatusTitle", title);
+  setTextIfChanged("universalStatusSubtitle", subtitle);
+}
+
+async function pollUniversal(force = false) {
+  try {
+    const res = await window.lumen.currentMedia();
+
+    if (!res || !res.connected) {
+      updateUniversalStatusCard(false, "System Media · Unavailable", res?.error || "Media detection is not available on this system");
+      if (demoMode) runDemoProgress();
+      return;
+    }
+
+    if (!res.track) {
+      updateUniversalStatusCard(true,
+        res.pending ? "System Media · Starting…" : "System Media · Listening",
+        res.pending ? "Connecting to your system media controls" : "Play a song in any app — LUMEN will pick it up");
+      if (demoMode) runDemoProgress();
+      return;
+    }
+
+    const sourceName = res.device || "System Media";
+    updateUniversalStatusCard(true, `System Media · ${sourceName} ✓`, `Syncing live: ${res.track}`);
+
+    demoMode = false;
+    currentTrack = res;
+    isPlaying = !!res.playing;
+    totalDurationMs = res.durationMs || 0;
+
+    lastSyncTime = Date.now();
+    if (typeof res.progressMs === "number" && Number.isFinite(res.progressMs)) {
+      localProgressMs = Math.max(0, res.progressMs);
+    }
+    // Sources without a timeline (some browsers) report no duration: keep the clock running
+    if (!totalDurationMs) totalDurationMs = Math.max(localProgressMs + 60000, 240000);
+
+    updateNowPlayingUI(res.track, res.artist || sourceName, res.album || "", res.image || "art.svg");
+    const label = sourceName.toUpperCase();
+    setTextIfChanged("sourceStatusText", isPlaying ? `NOW PLAYING · ${label}` : `PAUSED · ${label}`);
+    updatePlayPauseIcons(isPlaying);
+
+    const trackKey = `${res.track}|${res.artist}`;
+    if (trackKey !== currentTrackKey || force) {
+      currentTrackKey = trackKey;
+      await fetchLyrics(res.track, res.artist || "", res.album || "", res.durationMs || 0);
+    }
+  } catch (err) {
+    console.warn("System media poll warning:", err);
+  }
+}
+
 async function pollActiveMusic(force = false) {
   if (activeMusicService === "apple-music") {
     await pollAppleMusic(force);
+  } else if (activeMusicService === "universal") {
+    await pollUniversal(force);
   } else {
     await pollSpotify(force);
   }
+}
+
+// Self-scheduling poll loop: System Media answers from a local cache so it can poll faster
+function schedulePolling() {
+  if (pollInterval) clearTimeout(pollInterval);
+  const delay = activeMusicService === "universal" ? 1500 : 3500;
+  pollInterval = setTimeout(async () => {
+    try {
+      await pollActiveMusic();
+    } finally {
+      schedulePolling();
+    }
+  }, delay);
+}
+
+// Highlight the active service and show its configuration section
+function setServiceUI(service) {
+  if (!["spotify", "apple-music", "universal"].includes(service)) service = "spotify";
+  activeMusicService = service;
+  const map = [
+    ["btnServiceSpotify", "spotifyConfigSection", "spotify"],
+    ["btnServiceAppleMusic", "appleMusicConfigSection", "apple-music"],
+    ["btnServiceUniversal", "universalConfigSection", "universal"]
+  ];
+  for (const [btnId, sectionId, value] of map) {
+    const btn = $(btnId);
+    const section = $(sectionId);
+    if (btn) btn.classList.toggle("active", service === value);
+    if (section) section.style.display = service === value ? "block" : "none";
+  }
+}
+
+// Route a playback action to whichever service is active
+async function serviceControl(action, arg) {
+  if (activeMusicService === "apple-music") return window.lumen.controlAppleMusic(action, arg);
+  if (activeMusicService === "universal") return window.lumen.controlMedia(action, arg);
+  return null;
 }
 
 function updateSpotifyStatusCard(connected, message) {
@@ -529,6 +932,10 @@ function updatePlayPauseIcons(playing) {
   if (hudPlay) {
     hudPlay.textContent = playing ? "⏸" : "▶";
   }
+  // Vinyl record only spins while music plays
+  const vinyl = $("artworkFrame");
+  if (vinyl) vinyl.classList.toggle("paused", !playing);
+  if (dynamicPill) dynamicPill.setPlaying(!!playing);
 }
 
 // ----------------------------------------------------
@@ -537,54 +944,138 @@ function updatePlayPauseIcons(playing) {
 
 function runDemoProgress() {
   const currentDemo = demoTracks[activeDemoIndex];
+  const wasPlaying = isPlaying;
   isPlaying = true;
 
+  // Demo progress is wall-clock based, so it is frame-rate independent by design
   const cycleTime = ((Date.now() - demoStartTime) / 1000) % (currentDemo.durationMs / 1000);
   localProgressMs = cycleTime * 1000;
   totalDurationMs = currentDemo.durationMs;
 
-  $("trackTitle").textContent = currentDemo.track;
-  $("trackArtist").textContent = `${currentDemo.artist} · ${currentDemo.album}`;
-  $("hudTitle").textContent = currentDemo.track;
-  $("hudArtist").textContent = currentDemo.artist;
-  $("sourceStatusText").textContent = "LUMEN DEMO PREVIEW · SPOTIFY READY";
-  updatePlayPauseIcons(true);
-
-  lyricLines = currentDemo.lyrics;
-  $("lyricsSourceLabel").textContent = "SIGNATURE DEMO · 3D KINETIC ENGINE";
+  // Touch the DOM only when the demo track changes (not 120 times per second)
+  const demoKey = `demo|${activeDemoIndex}`;
+  if (currentTrackKey !== demoKey) {
+    currentTrackKey = demoKey;
+    lyricsRequestToken++; // drop any lyric fetch still running for a previous real song
+    updateNowPlayingUI(currentDemo.track, currentDemo.artist, currentDemo.album, currentDemo.image);
+    const readyLabel = activeMusicService === "universal" ? "PLAY ANY SONG TO SYNC" : "SPOTIFY READY";
+    setTextIfChanged("sourceStatusText", `LUMEN DEMO PREVIEW · ${readyLabel}`);
+    lyricLines = currentDemo.lyrics;
+    setTextIfChanged("lyricsSourceLabel", "SIGNATURE DEMO · 3D KINETIC ENGINE");
+    updatePlayPauseIcons(true);
+  } else if (!wasPlaying) {
+    updatePlayPauseIcons(true);
+  }
 }
 
 // ----------------------------------------------------
-// HIGH-PRECISION 60 FPS ANIMATION LOOP
+// TRUE 120 FPS PROMOTION ENGINE (frame-rate independent delta-time loop)
 // ----------------------------------------------------
+// requestAnimationFrame runs at the display's native refresh rate (60/120/144/240Hz).
+// Every animation is driven by the real elapsed time (performance.now), so lyric
+// progression is identical at any refresh rate. The DOM is only rewritten when the
+// lyric line / active word / clock text actually changes; per-frame work is limited
+// to compositor-friendly transforms, CSS variables and canvas drawing.
 
-function animationTick() {
-  const now = Date.now();
+const BATTERY_FRAME_MS = 1000 / 60;
+const MAX_VISUAL_DT_MS = 100;
+let constellationActive = false;
+
+function updateSeekBar(fraction) {
+  const seekFill = $("seekFill");
+  const seekHandle = $("seekHandle");
+  if (seekFill) seekFill.style.transform = `scaleX(${fraction.toFixed(5)})`;
+  if (seekHandle) {
+    seekHandle.style.transform = `translate3d(${(fraction * seekTrackWidth).toFixed(2)}px, -50%, 0) translateX(-50%)`;
+  }
+}
+
+function updateFpsMeter(now) {
+  fpsFrames++;
+  if (!fpsWindowStart) fpsWindowStart = now;
+  const elapsed = now - fpsWindowStart;
+  if (elapsed >= 1000) {
+    measuredFps = Math.round((fpsFrames * 1000) / elapsed);
+    fpsFrames = 0;
+    fpsWindowStart = now;
+    const drawer = $("settingsDrawer");
+    if (drawer && drawer.classList.contains("open")) setTextIfChanged("fpsMeterVal", `${measuredFps} FPS`);
+  }
+}
+
+function animationTick(now) {
+  animationFrameId = requestAnimationFrame(animationTick);
+  if (typeof now !== "number") now = performance.now();
+
+  // 60 FPS Battery Saver: pace frames to ~16.7ms even on 120/144/240Hz panels
+  if (settings.frameRateMode === "battery" && lastRenderAt) {
+    if (now - lastRenderAt < BATTERY_FRAME_MS - 1.5) return;
+    lastRenderAt = Math.max(lastRenderAt + BATTERY_FRAME_MS, now - BATTERY_FRAME_MS);
+  } else {
+    lastRenderAt = now;
+  }
+
+  // Real elapsed time since the last rendered frame (rAF pauses while hidden, so a long
+  // gap is real playback time; pollers re-sync the exact position within seconds anyway)
+  const dt = lastFrameAt ? Math.min(10000, Math.max(0, now - lastFrameAt)) : 1000 / 60;
+  lastFrameAt = now;
+  const visualDt = Math.min(MAX_VISUAL_DT_MS, dt);
+  updateFpsMeter(now);
+
+  // Layout reads first (before any style writes this frame) to avoid forced reflows
+  if (constellationActive && now >= anchorRefreshAt) {
+    refreshConstellationAnchors();
+    anchorRefreshAt = now + 250;
+  }
 
   if (demoMode) {
     runDemoProgress();
   } else if (isPlaying) {
-    const elapsedSinceSync = now - lastSyncTime;
-    localProgressMs = Math.min(totalDurationMs, localProgressMs + 16.67);
+    localProgressMs = totalDurationMs > 0
+      ? Math.min(totalDurationMs, localProgressMs + dt)
+      : localProgressMs + dt;
   }
 
-  // Update Seek Progress Bar & Timestamps
-  const fraction = totalDurationMs > 0 ? Math.min(1, localProgressMs / totalDurationMs) : 0;
-  const seekFill = $("seekFill");
-  const seekHandle = $("seekHandle");
-  if (seekFill) seekFill.style.width = `${fraction * 100}%`;
-  if (seekHandle) seekHandle.style.left = `${fraction * 100}%`;
+  // Seek bar: GPU transforms only; timestamps only when the visible second changes
+  const mode = settings.mode || "desktop";
+  if (mode === "desktop" || mode === "ambient-lock") {
+    const fraction = totalDurationMs > 0 ? Math.min(1, localProgressMs / totalDurationMs) : 0;
+    updateSeekBar(fraction);
+    const elapsedSec = Math.floor(localProgressMs / 1000);
+    const durationSec = Math.floor(totalDurationMs / 1000);
+    if (elapsedSec !== lastElapsedSecond) {
+      lastElapsedSecond = elapsedSec;
+      setTextIfChanged("timeElapsed", formatTime(localProgressMs));
+    }
+    if (durationSec !== lastDurationSecond) {
+      lastDurationSecond = durationSec;
+      setTextIfChanged("timeDuration", formatTime(totalDurationMs));
+    }
+  }
 
-  $("timeElapsed").textContent = formatTime(localProgressMs);
-  $("timeDuration").textContent = formatTime(totalDurationMs);
-
-  // Render Cinematic Lyrics
+  // Render Cinematic Lyrics (DOM diffed internally)
   renderCinematicLyrics(localProgressMs / 1000);
 
-  // Audio Reactivity
-  processAudioReactivity();
+  // Audio Reactivity (analyser sampled at ~60Hz, CSS vars written only on change)
+  processAudioReactivity(now);
 
-  animationFrameId = requestAnimationFrame(animationTick);
+  // Chameleon color morph
+  if (colorTween && colorTween.step(dt)) applyThemeColors();
+
+  // Constellation starfield & Dynamic Pill run at full native refresh rate
+  if (constellationActive && constellation) constellation.frame(visualDt, audioState, isPlaying);
+  if (dynamicPill && mode === "pill") dynamicPill.frame(visualDt, audioState, isPlaying);
+}
+
+// Enable the starfield only for the Constellation style (never in the Dynamic Pill)
+function syncConstellationState() {
+  const shouldRun = settings.lyricStyle === "constellation" && (settings.mode || "desktop") !== "pill";
+  if (shouldRun !== constellationActive) {
+    constellationActive = shouldRun;
+    anchorRefreshAt = 0;
+    if (constellation) constellation.setEnabled(shouldRun);
+  }
+  document.body.classList.toggle("constellation-on", shouldRun);
 }
 
 // ----------------------------------------------------
@@ -595,11 +1086,22 @@ function applySettings(s) {
   settings = { ...settings, ...s };
   const doc = document.documentElement.style;
 
-  // Colors & Glow
+  // Colors & Glow (manual theme or Chameleon album-art palette, smoothly tweened)
   const pColor = settings.primaryColor || "#ff8a20";
   const sColor = settings.secondaryColor || "#ff3b00";
-  doc.setProperty("--primary-color", pColor);
-  doc.setProperty("--secondary-color", sColor);
+  const chameleonOn = !!settings.chameleon;
+  const chameleonChanged = prevChameleonState !== null && prevChameleonState !== chameleonOn;
+  if (prevChameleonState !== chameleonOn) {
+    prevChameleonState = chameleonOn;
+    if (chameleonOn) {
+      updateArtPalette();
+    } else {
+      paletteToken++;
+      artPalette = null;
+    }
+  }
+  refreshThemeTarget(chameleonChanged ? 900 : 180);
+  document.body.classList.toggle("chameleon-on", chameleonOn);
   doc.setProperty("--glow-intensity", `${(settings.glow ?? 75) / 100}`);
   doc.setProperty("--border-thickness", `${settings.borderThickness ?? 3}px`);
   doc.setProperty("--ambient-blur", `${settings.ambientBlur ?? 55}px`);
@@ -673,6 +1175,36 @@ function applySettings(s) {
     btn.classList.toggle("active", btn.dataset.style === (settings.lyricStyle || "reel-3d"));
   });
 
+  // LUMEN 4.0 controls
+  const chameleonToggle = $("chameleonToggle");
+  if (chameleonToggle) chameleonToggle.checked = !!settings.chameleon;
+  const presetHint = $("chameleonPresetHint");
+  if (presetHint) presetHint.style.display = settings.chameleon ? "block" : "none";
+
+  const vinylOn = !!settings.vinylSpin;
+  const vinylToggle = $("vinylSpinToggle");
+  if (vinylToggle) vinylToggle.checked = vinylOn;
+  const vinylBtn = $("toggleVinylBtn");
+  if (vinylBtn) vinylBtn.classList.toggle("active", vinylOn);
+  const artFrame = $("artworkFrame");
+  if (artFrame) {
+    artFrame.classList.toggle("lumen-vinyl", vinylOn);
+    artFrame.classList.toggle("paused", !isPlaying);
+  }
+  document.body.classList.toggle("vinyl-on", vinylOn);
+  if (dynamicPill) dynamicPill.setVinyl(vinylOn);
+
+  const offsetLabel = formatOffset(settings.lyricOffset);
+  setTextIfChanged("lyricOffsetVal", offsetLabel);
+  setTextIfChanged("quickOffsetVal", `SYNC ${offsetLabel}`);
+  if (dynamicPill) dynamicPill.setOffset(Number(settings.lyricOffset) || 0);
+
+  const frameRateSelect = $("frameRateSelect");
+  if (frameRateSelect) frameRateSelect.value = settings.frameRateMode === "battery" ? "battery" : "auto";
+  if (constellation) constellation.setQuality(settings.frameRateMode === "battery" ? "battery" : "high");
+
+  syncConstellationState();
+
   // Set active display mode cards
   document.querySelectorAll(".mode-card").forEach(card => {
     card.classList.toggle("active", card.dataset.mode === (settings.mode || "desktop"));
@@ -695,12 +1227,48 @@ async function saveSettingsPatch(patch) {
 // DISPLAY MODES & MULTI-MONITOR
 // ----------------------------------------------------
 
+function formatOffset(value) {
+  const n = Math.round((Number(value) || 0) * 10) / 10;
+  if (n === 0) return "±0.0s";
+  return `${n > 0 ? "+" : "−"}${Math.abs(n).toFixed(1)}s`;
+}
+
 function setModeUI(mode) {
-  document.body.className = `mode-${mode}`;
-  if (settings.notchStyle) document.body.classList.add("notch-active");
+  if (!MODES.includes(mode)) mode = "desktop";
+  const prevMode = uiMode;
+  uiMode = mode;
+  settings.mode = mode;
+
+  // Swap only the mode-* class so feature classes (constellation-on, vinyl-on, …) survive
+  MODES.forEach((m) => document.body.classList.toggle(`mode-${m}`, m === mode));
+  document.body.classList.toggle("notch-active", !!settings.notchStyle);
 
   document.querySelectorAll(".mode-pill").forEach(p => p.classList.toggle("active", p.dataset.mode === mode));
   document.querySelectorAll(".mode-card").forEach(c => c.classList.toggle("active", c.dataset.mode === mode));
+
+  syncConstellationState();
+
+  if (dynamicPill) {
+    dynamicPill.setVisible(mode === "pill");
+    if (mode === "pill" && prevMode !== "pill") {
+      // Dock around the MacBook notch (or top-center on Windows)
+      window.lumen.getDisplayInfo().then((info) => {
+        if (dynamicPill && info) dynamicPill.setNotch(info);
+      }).catch(() => {});
+      dynamicPill.setTrack({
+        title: $("trackTitle")?.textContent || "LUMEN",
+        artist: $("hudArtist")?.textContent || "",
+        art: currentArtSrc || "art.svg"
+      });
+      dynamicPill.setPlaying(isPlaying);
+      if (renderedLineRef) dynamicPill.setLyric(renderedLineRef.text);
+    }
+  }
+
+  if (mode !== "pill" && prevMode === "pill") {
+    // Leaving the pill: the window is clickable again everywhere
+    window.lumen.setIgnoreMouse(false);
+  }
 }
 
 let isPro = false;
@@ -710,14 +1278,15 @@ let hardwareId = "";
 
 async function switchMode(mode) {
   if (!isPro && trialRemainingMs <= 0 && mode !== "desktop") {
-    toast("Trial expired. Unlock LUMEN Pro (₹199) for Everywhere & Lock Screen modes.");
+    toast("Trial expired. Unlock LUMEN Pro (₹199) for Everywhere, Lock Screen & Dynamic Pill modes.");
     showProModal();
     return;
   }
-  await window.lumen.setMode(mode);
-  settings.mode = mode;
-  setModeUI(mode);
-  toast(`Switched to ${mode.toUpperCase()} Mode`);
+  // The main process may refuse a PRO mode (trial over) and return the mode it applied
+  const applied = (await window.lumen.setMode(mode)) || mode;
+  setModeUI(applied);
+  const names = { desktop: "DESKTOP", everywhere: "EVERYWHERE", "ambient-lock": "AMBIENT LOCK", pill: "DYNAMIC PILL" };
+  if (applied === mode) toast(`Switched to ${names[applied] || applied.toUpperCase()} Mode`);
 }
 
 async function loadMonitorList() {
@@ -814,11 +1383,66 @@ function setupEventListeners() {
     if (e.key === "Escape") {
       if ($("settingsDrawer").classList.contains("open")) {
         $("settingsDrawer").classList.remove("open");
-      } else if (settings.mode === "ambient-lock" || settings.mode === "everywhere") {
+      } else if (settings.mode === "ambient-lock" || settings.mode === "everywhere" || settings.mode === "pill") {
         switchMode("desktop");
       }
+      return;
     }
+    // Quick lyric sync nudges: [ = lyrics later, ] = lyrics earlier (ignored while typing)
+    const tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+    if (e.key === "[") adjustLyricOffset(-0.5);
+    else if (e.key === "]") adjustLyricOffset(0.5);
   });
+
+  // LUMEN 4.0: Lyrics Sync Offset (player quick controls + Lyrics settings)
+  const bindClick = (id, fn) => {
+    const el = $(id);
+    if (el) el.onclick = fn;
+  };
+  bindClick("quickOffsetMinus", () => adjustLyricOffset(-0.5));
+  bindClick("quickOffsetPlus", () => adjustLyricOffset(0.5));
+  bindClick("lyricOffsetMinus", () => adjustLyricOffset(-0.5));
+  bindClick("lyricOffsetPlus", () => adjustLyricOffset(0.5));
+  bindClick("lyricOffsetReset", () => {
+    saveSettingsPatch({ lyricOffset: 0 });
+    toast("Lyrics sync offset reset");
+  });
+
+  // LUMEN 4.0: Vinyl Spin (player button + Lyrics settings toggle)
+  bindClick("toggleVinylBtn", () => {
+    const next = !settings.vinylSpin;
+    saveSettingsPatch({ vinylSpin: next });
+    toast(`Vinyl Spin ${next ? "On" : "Off"}`);
+  });
+  const vinylToggle = $("vinylSpinToggle");
+  if (vinylToggle) vinylToggle.onchange = (e) => saveSettingsPatch({ vinylSpin: e.target.checked });
+
+  // LUMEN 4.0: Chameleon Mode (Auto-Match Album Art)
+  const chameleonToggle = $("chameleonToggle");
+  if (chameleonToggle) {
+    chameleonToggle.onchange = (e) => {
+      saveSettingsPatch({ chameleon: e.target.checked });
+      toast(e.target.checked ? "Chameleon: glow now follows each album cover" : "Chameleon off: using your theme colors");
+    };
+  }
+
+  // LUMEN 4.0: Refresh Rate / Performance
+  const frameRateSelect = $("frameRateSelect");
+  if (frameRateSelect) {
+    frameRateSelect.onchange = (e) => {
+      const value = e.target.value === "battery" ? "battery" : "auto";
+      lastRenderAt = 0;
+      saveSettingsPatch({ frameRateMode: value });
+      toast(value === "battery"
+        ? "60 FPS Battery Saver on"
+        : "ProMotion on: running at your display's native refresh rate");
+      const hint = $("frameRateHint");
+      if (hint && value !== startupFrameRateMode) {
+        hint.textContent = "GPU acceleration flags for this choice apply the next time LUMEN starts. The frame cap applies immediately.";
+      }
+    };
+  }
 
   // Theme Presets
   document.querySelectorAll(".preset-btn").forEach(btn => {
@@ -905,6 +1529,11 @@ function setupEventListeners() {
         } catch (seekErr) {
           console.warn("Apple Music seek failed:", seekErr);
         }
+      } else if (activeMusicService === "universal") {
+        if (!demoMode) {
+          const ok = await serviceControl("seek", targetMs).catch(() => false);
+          if (!ok) toast("This app doesn't allow seeking from LUMEN");
+        }
       } else if (!demoMode && settings.connected) {
         try {
           await window.lumen.seekSpotify(targetMs);
@@ -927,6 +1556,10 @@ function setupEventListeners() {
       } catch (err) {
         toast(err.message);
       }
+    } else if (activeMusicService === "universal" && !demoMode) {
+      const ok = await serviceControl(isPlaying ? "play" : "pause").catch(() => false);
+      if (!ok) toast("The playing app didn't accept the command");
+      setTimeout(() => pollActiveMusic(), 600);
     } else if (!demoMode && settings.connected) {
       try {
         if (isPlaying) await window.lumen.playSpotify();
@@ -947,6 +1580,10 @@ function setupEventListeners() {
       } catch (err) {
         toast(err.message);
       }
+    } else if (activeMusicService === "universal" && !demoMode) {
+      const ok = await serviceControl("next").catch(() => false);
+      if (!ok) toast("The playing app didn't accept the command");
+      setTimeout(() => pollActiveMusic(), 900);
     } else if (!demoMode && settings.connected) {
       try {
         await window.lumen.nextSpotify();
@@ -969,6 +1606,10 @@ function setupEventListeners() {
       } catch (err) {
         toast(err.message);
       }
+    } else if (activeMusicService === "universal" && !demoMode) {
+      const ok = await serviceControl("previous").catch(() => false);
+      if (!ok) toast("The playing app didn't accept the command");
+      setTimeout(() => pollActiveMusic(), 900);
     } else if (!demoMode && settings.connected) {
       try {
         await window.lumen.prevSpotify();
@@ -982,6 +1623,9 @@ function setupEventListeners() {
       toast(`Switched demo track: ${demoTracks[activeDemoIndex].track}`);
     }
   };
+
+  // Shared with the Dynamic Pill
+  controls = { togglePlay, nextTrack, prevTrack };
 
   $("ctlPlayPause").onclick = togglePlay;
   $("hudPlay").onclick = togglePlay;
@@ -1016,37 +1660,27 @@ function setupEventListeners() {
 
   $("hudExit").onclick = () => switchMode("desktop");
 
-  // Music Service Switcher (Spotify vs Apple Music)
-  const btnSpotify = $("btnServiceSpotify");
-  const btnAppleMusic = $("btnServiceAppleMusic");
-  const spotifySection = $("spotifyConfigSection");
-  const appleMusicSection = $("appleMusicConfigSection");
+  // Music Service Switcher (Spotify vs Apple Music vs Universal System Media)
+  const serviceButtons = [
+    ["btnServiceSpotify", "spotify", "Music Service: Spotify Active"],
+    ["btnServiceAppleMusic", "apple-music", "Music Service: Apple Music Active"],
+    ["btnServiceUniversal", "universal", "Music Service: System Media (zero setup) Active"]
+  ];
 
-  const setServiceUI = (service) => {
-    activeMusicService = service;
-    if (btnSpotify) btnSpotify.classList.toggle("active", service === "spotify");
-    if (btnAppleMusic) btnAppleMusic.classList.toggle("active", service === "apple-music");
-    if (spotifySection) spotifySection.style.display = service === "spotify" ? "block" : "none";
-    if (appleMusicSection) appleMusicSection.style.display = service === "apple-music" ? "block" : "none";
-  };
-
-  if (btnSpotify) {
-    btnSpotify.onclick = () => {
-      setServiceUI("spotify");
-      saveSettingsPatch({ musicService: "spotify" });
-      toast("Music Service: Spotify Active");
+  serviceButtons.forEach(([id, service, message]) => {
+    const btn = $(id);
+    if (!btn) return;
+    btn.onclick = () => {
+      setServiceUI(service);
+      // Fresh source: drop the previous service's song so the new one is picked up cleanly
+      currentTrackKey = "";
+      demoMode = true;
+      saveSettingsPatch({ musicService: service });
+      toast(message);
       pollActiveMusic(true);
+      schedulePolling();
     };
-  }
-
-  if (btnAppleMusic) {
-    btnAppleMusic.onclick = () => {
-      setServiceUI("apple-music");
-      saveSettingsPatch({ musicService: "apple-music" });
-      toast("Music Service: Apple Music Active ");
-      pollActiveMusic(true);
-    };
-  }
+  });
 
   // Spotify Auth UI
   $("btnConnectSpotify").onclick = async () => {
@@ -1359,8 +1993,62 @@ function onTrialExpired() {
 // INITIALIZATION
 // ----------------------------------------------------
 
+// Create the optional LUMEN 4.0 modules (each one fails soft)
+function initLumenModules() {
+  try {
+    const canvas = $("constellationCanvas");
+    if (window.ConstellationField && canvas) {
+      constellation = new window.ConstellationField(canvas);
+      constellation.setEnabled(false);
+    }
+  } catch (err) {
+    console.warn("Constellation starfield unavailable:", err);
+    constellation = null;
+  }
+
+  try {
+    const container = $("appContainer");
+    if (window.DynamicPill && container) {
+      dynamicPill = new window.DynamicPill(container, {
+        onPlayPause: () => controls.togglePlay && controls.togglePlay(),
+        onNext: () => controls.nextTrack && controls.nextTrack(),
+        onPrev: () => controls.prevTrack && controls.prevTrack(),
+        onOffset: (delta) => adjustLyricOffset(delta),
+        onExit: () => switchMode("desktop"),
+        onHoverChange: (hovering) => {
+          // The pill window is click-through except while the pointer is on the pill
+          if (settings.mode === "pill") window.lumen.setIgnoreMouse(!hovering);
+        }
+      });
+      dynamicPill.setVisible(false);
+    }
+  } catch (err) {
+    console.warn("Dynamic Pill unavailable:", err);
+    dynamicPill = null;
+  }
+
+  // Cache the seek track width so the handle can move with GPU transforms only
+  const seekTrack = $("seekTrack");
+  if (seekTrack) {
+    const measure = () => { seekTrackWidth = seekTrack.clientWidth; };
+    measure();
+    if (window.ResizeObserver) new ResizeObserver(measure).observe(seekTrack);
+  }
+}
+
 (async function init() {
+  initLumenModules();
   setupEventListeners();
+
+  try {
+    const info = await window.lumen.getAppInfo();
+    if (info) {
+      if (info.version) setTextIfChanged("appVersionLabel", `v${info.version}`);
+      if (info.frameRateMode) startupFrameRateMode = info.frameRateMode;
+    }
+  } catch (err) {
+    console.warn("App info unavailable:", err);
+  }
 
   const saved = await window.lumen.getSettings();
   applySettings(saved);
@@ -1376,21 +2064,17 @@ function onTrialExpired() {
       if (toggle) toggle.checked = true;
       saveSettingsPatch({ notchStyle: true });
     }
-    // Auto-select Apple Music if Spotify not connected
-    if (!saved.connected && (!saved.musicService || saved.musicService === "apple-music")) {
-      activeMusicService = "apple-music";
-      const btnSpotify = $("btnServiceSpotify");
-      const btnAppleMusic = $("btnServiceAppleMusic");
-      const spotifySection = $("spotifyConfigSection");
-      const appleMusicSection = $("appleMusicConfigSection");
-      if (btnSpotify) btnSpotify.classList.remove("active");
-      if (btnAppleMusic) btnAppleMusic.classList.add("active");
-      if (spotifySection) spotifySection.style.display = "none";
-      if (appleMusicSection) appleMusicSection.style.display = "block";
-    }
-  } else if (saved.musicService) {
-    activeMusicService = saved.musicService;
   }
+
+  // Music service: the saved choice wins. Otherwise Spotify users keep Spotify and everyone
+  // else gets Zero-Setup System Media (Windows SMTC / macOS Spotify + Music.app).
+  let service = saved.musicService;
+  if (!service) {
+    service = saved.connected
+      ? "spotify"
+      : (platform === "win32" || platform === "darwin") ? "universal" : "spotify";
+  }
+  setServiceUI(service);
 
   // Initialize Anti-Tamper Licensing & 5-Minute Trial
   await initLicensingEngine();
@@ -1402,10 +2086,10 @@ function onTrialExpired() {
   // Initialize Web Audio API Loopback Analyzer
   await initAudioEngine();
 
-  // Start 60 FPS Animation & Interpolation Loop
-  animationTick();
+  // Start the 120 FPS ProMotion delta-time loop (native refresh rate)
+  if (!animationFrameId) animationFrameId = requestAnimationFrame(animationTick);
 
-  // Poll Active Music Service (Spotify or Apple Music) every 3.5 seconds
+  // Poll the active music service (System Media 1.5s, Spotify / Apple Music 3.5s)
   pollActiveMusic();
-  pollInterval = setInterval(pollActiveMusic, 3500);
+  schedulePolling();
 })();
