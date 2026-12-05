@@ -1,6 +1,6 @@
 {
   "name": "lumen-desktop",
-  "version": "4.0.1",
+  "version": "4.1.0",
   "description": "LUMEN 4.0 by Alok Shukla — Cosmic Constellation & 120 FPS ProMotion Edition: Constellation lyrics, Chameleon album-art glow, Dynamic Pill, Universal System Media, Spotify & Apple Music",
   "main": "main.js",
   "license": "MIT",
@@ -59,8 +59,14 @@
     },
     "mac": {
       "target": [
-        "dmg",
-        "zip"
+        {
+          "target": "dmg",
+          "arch": ["universal"]
+        },
+        {
+          "target": "zip",
+          "arch": ["universal"]
+        }
       ],
       "category": "public.app-category.music",
       "artifactName": "LUMEN-${version}-mac.${ext}",

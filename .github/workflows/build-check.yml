@@ -1,0 +1,67 @@
+name: Build check (branches)
+
+# Builds the Windows installer and the universal macOS app for work-in-progress
+# branches, without publishing anything, so packaging problems show up before a
+# release is tagged.
+on:
+  push:
+    branches:
+      - 'claude/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Dependencies
+        run: npm install
+
+      - name: Build Windows Installer (no publish)
+        if: matrix.os == 'windows-latest'
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Build macOS Universal App (no publish)
+        if: matrix.os == 'macos-latest'
+        run: npx electron-builder --mac --publish never
+
+      - name: Inspect macOS Build
+        if: matrix.os == 'macos-latest'
+        run: |
+          ls -la release
+          APP="$(find release -maxdepth 2 -name 'LUMEN.app' -type d | head -1)"
+          echo "App bundle: $APP"
+          lipo -archs "$APP/Contents/MacOS/LUMEN"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIconFile" "$APP/Contents/Info.plist" || true
+          cat release/latest-mac.yml
+
+      - name: macOS Smoke Tests (real AppKit / AppleScript)
+        if: matrix.os == 'macos-latest'
+        run: |
+          if [ -f scripts/ci-mac-smoke.js ]; then node scripts/ci-mac-smoke.js; else echo "no smoke script"; fi
+
+      - name: Upload Build Outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumen-${{ matrix.os }}
+          path: |
+            release/*.exe
+            release/*.zip
+            release/latest*.yml
+          retention-days: 3
