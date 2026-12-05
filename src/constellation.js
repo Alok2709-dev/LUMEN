@@ -363,9 +363,13 @@ const ConstellationField = (() => {
       this._reducedMotion = false;
       this._reducedOverride = null;
 
-      // Geometry
+      // Geometry (_w/_h = current CSS size, 0 while hidden; _lastW/_lastH =
+      // last non-zero CSS size, so a hidden -> re-shown canvas rescales the sky
+      // from the size it was last laid out at instead of leaving it lopsided)
       this._w = 0;
       this._h = 0;
+      this._lastW = 0;
+      this._lastH = 0;
       this._dpr = 1;
       this._lastDprRaw = 0;
       this._count = 0;
@@ -482,15 +486,19 @@ const ConstellationField = (() => {
         }
       }
 
-      // Auto-resize
+      // Auto-resize. ResizeObserver callbacks run *after* requestAnimationFrame
+      // callbacks in the same rendering step, so a size change there would wipe
+      // the bitmap frame() just drew and paint a blank canvas (flicker during a
+      // window drag-resize / mode switch). The observer path therefore redraws
+      // the current state immediately when the backing store changes.
       this._ro = null;
-      this._onResize = () => this.resize();
+      this._onResize = () => this._resize(true);
       if (typeof ResizeObserver !== "undefined") {
         this._ro = new ResizeObserver(this._onResize);
         this._ro.observe(canvasEl);
       }
 
-      this.resize();
+      this._resize(false);
     }
 
     // ------------------------------------------------
@@ -510,7 +518,7 @@ const ConstellationField = (() => {
         this._beat = 0;
         this._shootActive = false;
       } else {
-        this.resize();
+        this._resize(false); // next frame() draws
       }
     }
 
@@ -636,7 +644,7 @@ const ConstellationField = (() => {
 
       // Window moved to a display with a different scale factor
       if (typeof window !== "undefined" && window.devicePixelRatio && window.devicePixelRatio !== this._lastDprRaw) {
-        this.resize();
+        this._resize(false); // we draw below anyway
       }
       if (this._w <= 0 || this._h <= 0 || this._count === 0) return;
 
@@ -655,42 +663,14 @@ const ConstellationField = (() => {
       this._draw();
     }
 
-    /** Re-measure the canvas (also called automatically by a ResizeObserver). */
+    /**
+     * Re-measure the canvas (also called automatically by a ResizeObserver).
+     * If the backing store changes (which wipes the bitmap) or a hidden canvas
+     * becomes visible again, the current state is redrawn immediately so the
+     * next paint is never blank, whatever the call site.
+     */
     resize() {
-      if (this._destroyed) return;
-      const canvas = this.canvas;
-      const cw = Math.round(canvas.clientWidth || 0);
-      const ch = Math.round(canvas.clientHeight || 0);
-      const rawDpr = typeof window !== "undefined" && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
-      this._lastDprRaw = rawDpr;
-      const dpr = Math.min(2, rawDpr);
-
-      if (cw <= 0 || ch <= 0) {
-        this._w = 0;
-        this._h = 0;
-        return;
-      }
-
-      const bw = Math.max(1, Math.round(cw * dpr));
-      const bh = Math.max(1, Math.round(ch * dpr));
-      if (canvas.width !== bw) canvas.width = bw;
-      if (canvas.height !== bh) canvas.height = bh;
-
-      const ow = this._w;
-      const oh = this._h;
-      if (ow > 0 && oh > 0 && (ow !== cw || oh !== ch)) {
-        // Keep the existing sky; just stretch it to the new box.
-        const sx = cw / ow;
-        const sy = ch / oh;
-        for (let i = 0; i < this._count; i++) {
-          this._x[i] *= sx;
-          this._y[i] *= sy;
-        }
-      }
-      this._w = cw;
-      this._h = ch;
-      this._dpr = dpr;
-      this._applyCounts();
+      this._resize(true);
     }
 
     /** Stop observing, clear and release resources. The instance is unusable afterwards. */
@@ -743,6 +723,75 @@ const ConstellationField = (() => {
     // ------------------------------------------------
     // INTERNALS
     // ------------------------------------------------
+
+    /**
+     * Measure the CSS box, size the backing store and rescale the sky.
+     * @param {boolean} redraw  Repaint the current state right away when the
+     *   bitmap was wiped or the canvas was re-shown (ResizeObserver / public
+     *   path). Internal callers that draw next anyway pass false.
+     */
+    _resize(redraw) {
+      if (this._destroyed) return;
+      const canvas = this.canvas;
+      const cw = Math.round(canvas.clientWidth || 0);
+      const ch = Math.round(canvas.clientHeight || 0);
+      const rawDpr = typeof window !== "undefined" && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
+      this._lastDprRaw = rawDpr;
+      const dpr = Math.min(2, rawDpr);
+
+      if (cw <= 0 || ch <= 0) {
+        // Hidden (display:none, e.g. Dynamic Pill mode) or collapsed: pause,
+        // but keep _lastW/_lastH so the sky can be rescaled when re-shown.
+        this._w = 0;
+        this._h = 0;
+        return;
+      }
+
+      const wasHidden = this._w <= 0 || this._h <= 0;
+      const prevBW = canvas.width;
+      const prevBH = canvas.height;
+      const bw = Math.max(1, Math.round(cw * dpr));
+      const bh = Math.max(1, Math.round(ch * dpr));
+      if (canvas.width !== bw) canvas.width = bw;
+      if (canvas.height !== bh) canvas.height = bh;
+
+      // Rescale from the last *laid-out* size (not the 0x0 hidden size).
+      const ow = this._lastW;
+      const oh = this._lastH;
+      if (ow > 0 && oh > 0 && (ow !== cw || oh !== ch)) {
+        // Keep the existing sky; just stretch it to the new box.
+        const sx = cw / ow;
+        const sy = ch / oh;
+        for (let i = 0; i < this._count; i++) {
+          this._x[i] *= sx;
+          this._y[i] *= sy;
+        }
+      }
+      this._w = cw;
+      this._h = ch;
+      this._lastW = cw;
+      this._lastH = ch;
+      this._dpr = dpr;
+      this._applyCounts();
+
+      const wiped = canvas.width !== prevBW || canvas.height !== prevBH;
+      if (redraw && (wiped || wasHidden)) this._redrawNow();
+    }
+
+    /**
+     * Repaint the current simulation state without advancing time (dt = 0):
+     * re-projects parallax / edge fade for the new box, refreshes the link and
+     * anchor wiring, then draws. Only used off the per-frame hot path.
+     */
+    _redrawNow() {
+      if (!this._enabled || this._destroyed || !this.ctx) return;
+      if (this._w <= 0 || this._h <= 0 || this._count === 0) return;
+      if (this._colorDirty) this._rebuildSprites();
+      this._updateStars(0);
+      this._updateLinks(0);
+      this._updateAnchors(0);
+      this._draw();
+    }
 
     _isReduced() {
       return this._reducedOverride === null ? this._reducedMotion : this._reducedOverride;
