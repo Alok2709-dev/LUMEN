@@ -15,6 +15,8 @@ Inspired by aesthetic Instagram Reels, LUMEN transforms your entire display into
 - 💊 **Dynamic Pill Mode** (`Ctrl + Alt + P`): a compact island that hugs the MacBook notch (top-center on Windows) with spinning mini art, live EQ bars and a scrolling lyric line. Hover to expand for playback controls and sync offset.
 - 💿 **Vinyl Spin** artwork toggle and **Lyrics Sync Offset** (−0.5s / +0.5s) in the player, in Settings ➔ Lyrics, and with the `[` / `]` keys.
 - 🎨 Three new theme presets: *Nebula Drift*, *Stardust Ice* and *Midnight Rose*.
+- 🍎 **Apple Music album covers on macOS**: the cover of the song playing in Music.app now shows up (embedded artwork for library songs, Apple Music catalog artwork for streamed songs).
+- ⬆️ **One-click in-app updates on Windows and macOS**: LUMEN downloads new versions in the background and installs them when you click *Restart & Install* (or the next time you quit). No re-downloading the installer or DMG. On macOS this needs LUMEN to live in your Applications folder.
 
 ---
 
@@ -132,6 +134,8 @@ To deliver the exact dark ambient aesthetic from the Instagram Reel, LUMEN provi
 LUMEN/
 ├── main.js             # Electron main process (Window modes incl. Dynamic Pill, IPC, Spotify OAuth & API, Shortcuts, Tray, GPU flags)
 ├── media-bridge.js     # Universal System Media: Windows SMTC PowerShell/WinRT helper + macOS AppleScript fallback
+├── mac-artwork.js      # Apple Music album covers on macOS (embedded artwork + Apple Music catalog)
+├── mac-updater.js      # macOS in-place updater (download, verify, swap LUMEN.app, relaunch)
 ├── preload.js          # Secure Context Bridge exposing typed lumen API to renderer
 ├── package.json        # Dependencies & electron-builder installer configuration
 ├── README.md           # Documentation & beginner guide
