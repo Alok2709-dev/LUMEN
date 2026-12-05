@@ -10,7 +10,8 @@ const {
   globalShortcut,
   screen,
   session,
-  desktopCapturer
+  desktopCapturer,
+  net
 } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const path = require("path");
@@ -26,9 +27,16 @@ let desktopBounds = { width: 1180, height: 740, x: undefined, y: undefined };
 
 const STORE = path.join(app.getPath("userData"), "lumen-settings.json");
 
+// Display modes supported by LUMEN 4.0 ("pill" = Dynamic Pill around the notch / top-center)
+const VALID_MODES = ["desktop", "everywhere", "ambient-lock", "pill"];
+
+// Fixed window size for the Dynamic Pill (the pill itself grows inside this transparent area on hover)
+const PILL_WINDOW = { width: 480, height: 210 };
+
 let settings = {
   spotifyClientId: "",
-  mode: "desktop", // "desktop" | "everywhere" | "ambient-lock"
+  musicService: "", // "" (platform default) | "spotify" | "apple-music" | "universal"
+  mode: "desktop", // "desktop" | "everywhere" | "ambient-lock" | "pill"
   displayId: "",
   primaryColor: "#ff8a20",
   secondaryColor: "#ff3b00",
@@ -43,10 +51,14 @@ let settings = {
   beatSensitivity: 1.1,
   smoothing: 0.8,
   lyricSize: 44,
-  lyricStyle: "reel-3d", // "reel-3d" | "cinematic" | "minimal"
+  lyricStyle: "reel-3d", // "reel-3d" | "cinematic" | "minimal" | "constellation"
   lyricFont: "syne", // "syne" | "manrope" | "serif"
   wordHighlight: true,
   estimatedWords: true,
+  lyricOffset: 0, // seconds, LRC convention: positive = lyrics appear earlier
+  chameleon: false, // Auto-Match Album Art colors
+  vinylSpin: false, // Spinning vinyl artwork
+  frameRateMode: "auto", // "auto" (native 120/144/240Hz) | "battery" (60 FPS cap)
   clickThrough: false,
   launchAtLogin: false,
   minimizeToTray: true,
@@ -60,6 +72,15 @@ let settings = {
   refreshToken: "",
   tokenExpiresAt: 0
 };
+
+// ----------------------------------------------------
+// HIGH-REFRESH (120 FPS ProMotion)
+// ----------------------------------------------------
+// No Chromium GPU switches are forced: GPU rasterization is already on by default
+// on supported Windows and macOS GPUs, and forcing it would also turn it on for GPUs
+// Chromium blocks for rendering glitches (VMs, older drivers). requestAnimationFrame
+// follows the display's native refresh rate; "battery" mode is a 60 FPS cap applied
+// by the renderer at once.
 
 function loadSettings() {
   try {
@@ -213,11 +234,29 @@ function applyModeToWindow(mode) {
     win.setAlwaysOnTop(true, "screen-saver");
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     win.setIgnoreMouseEvents(false);
+  } else if (mode === "pill") {
+    // Dynamic Pill: small transparent window docked at the top-center.
+    // macOS: flush with the very top so the pill wraps around the notch / menu bar.
+    // Windows: top of the work area so a top-docked taskbar is never covered.
+    const top = process.platform === "darwin" ? bounds.y : targetDisplay.workArea.y;
+    win.setMinimumSize(1, 1);
+    win.setResizable(false);
+    win.setBounds({
+      x: Math.round(bounds.x + (bounds.width - PILL_WINDOW.width) / 2),
+      y: Math.round(top),
+      width: PILL_WINDOW.width,
+      height: PILL_WINDOW.height
+    });
+    win.setAlwaysOnTop(true, "screen-saver");
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    // Click-through everywhere except the pill itself (renderer toggles on hover)
+    win.setIgnoreMouseEvents(true, { forward: true });
   } else {
     // Desktop mode
     win.setAlwaysOnTop(false);
     win.setVisibleOnAllWorkspaces(false);
     win.setIgnoreMouseEvents(false);
+    win.setMinimumSize(800, 560);
     win.setResizable(true);
 
     if (desktopBounds.x !== undefined && desktopBounds.y !== undefined) {
@@ -239,11 +278,69 @@ function applyModeToWindow(mode) {
   }
 }
 
+// Everywhere / Ambient Lock / Dynamic Pill are PRO modes once the 5-minute trial ends.
+// The renderer already gates its own buttons; this also covers global shortcuts and the tray.
+function canUseProModes() {
+  if (settings.isPro) return true;
+  try {
+    return getTrialRemainingMs() > 0;
+  } catch {
+    return false;
+  }
+}
+
 function setMode(mode) {
+  if (!VALID_MODES.includes(mode)) mode = "desktop";
+  if (mode !== "desktop" && !canUseProModes()) {
+    if (win && win.webContents) {
+      win.webContents.send("toast", "Trial expired. Unlock LUMEN Pro (₹199) for Everywhere, Ambient Lock & Dynamic Pill modes.");
+    }
+    mode = "desktop";
+  }
   settings.mode = mode;
   applyModeToWindow(mode);
   saveSettings();
+  syncTrayMode(mode);
   return mode;
+}
+
+// Keep the tray's mode radio in step with the real mode (shortcuts, in-app buttons, refusals)
+let trayMenu = null;
+
+function syncTrayMode(mode) {
+  if (!tray || !trayMenu) return;
+  try {
+    const item = trayMenu.getMenuItemById(`mode-${mode}`);
+    if (item) item.checked = true;
+    tray.setContextMenu(trayMenu);
+  } catch (err) {
+    console.warn("Tray sync notice:", err.message);
+  }
+}
+
+// Picking an overlay mode from the tray also brings a hidden (minimized-to-tray) window back
+function setModeFromTray(mode) {
+  const applied = setMode(mode);
+  if (win && applied !== "desktop" && !win.isVisible()) {
+    if (applied === "pill") win.showInactive();
+    else win.show();
+  }
+}
+
+// Display details for the Dynamic Pill (notch detection on MacBooks)
+function getDisplayInfo() {
+  const display = getTargetDisplay();
+  const menuBarHeight = Math.max(0, display.workArea.y - display.bounds.y);
+  // Notched MacBook menu bars are ~37pt tall vs ~24pt on non-notch Macs/external displays.
+  // The "Notch Compatibility" toggle can force the notch layout (e.g. auto-hidden menu bar).
+  const hasNotch = process.platform === "darwin" && (menuBarHeight >= 32 || !!settings.notchStyle);
+  return {
+    platform: process.platform,
+    hasNotch,
+    menuBarHeight: hasNotch ? Math.max(32, menuBarHeight || 37) : menuBarHeight,
+    notchWidth: 200,
+    scaleFactor: display.scaleFactor
+  };
 }
 
 function registerShortcuts() {
@@ -263,9 +360,15 @@ function registerShortcuts() {
   // Cycle Display Mode
   globalShortcut.register("CommandOrControl+Alt+M", () => {
     if (!win) return;
-    const modes = ["desktop", "everywhere", "ambient-lock"];
-    const nextIdx = (modes.indexOf(settings.mode) + 1) % modes.length;
-    setMode(modes[nextIdx]);
+    const nextIdx = (VALID_MODES.indexOf(settings.mode) + 1) % VALID_MODES.length;
+    setMode(VALID_MODES[nextIdx]);
+  });
+
+  // Dynamic Pill toggle (notch / top-center mini player)
+  globalShortcut.register("CommandOrControl+Alt+P", () => {
+    if (!win) return;
+    setMode(settings.mode === "pill" ? "desktop" : "pill");
+    if (!win.isVisible()) win.show();
   });
 
   // Toggle Click-Through Mode
@@ -316,11 +419,11 @@ function createTray() {
   try {
     const icon = createTrayIcon();
     tray = new Tray(icon);
-    tray.setToolTip("LUMEN 3.0 — Ambient Music Experience");
+    tray.setToolTip("LUMEN 4.0 by Alok Shukla — Cosmic Constellation Edition");
 
-    const contextMenu = Menu.buildFromTemplate([
+    trayMenu = Menu.buildFromTemplate([
       {
-        label: "LUMEN 3.0",
+        label: "LUMEN 4.0 by Alok Shukla",
         enabled: false
       },
       { type: "separator" },
@@ -334,22 +437,32 @@ function createTray() {
         }
       },
       {
+        id: "mode-desktop",
         label: "Desktop Mode",
         type: "radio",
         checked: settings.mode === "desktop",
-        click: () => setMode("desktop")
+        click: () => setModeFromTray("desktop")
       },
       {
+        id: "mode-everywhere",
         label: "Everywhere Overlay",
         type: "radio",
         checked: settings.mode === "everywhere",
-        click: () => setMode("everywhere")
+        click: () => setModeFromTray("everywhere")
       },
       {
+        id: "mode-pill",
+        label: "Dynamic Pill",
+        type: "radio",
+        checked: settings.mode === "pill",
+        click: () => setModeFromTray("pill")
+      },
+      {
+        id: "mode-ambient-lock",
         label: "Ambient Lock Screen",
         type: "radio",
         checked: settings.mode === "ambient-lock",
-        click: () => setMode("ambient-lock")
+        click: () => setModeFromTray("ambient-lock")
       },
       { type: "separator" },
       {
@@ -385,7 +498,7 @@ function createTray() {
       }
     ]);
 
-    tray.setContextMenu(contextMenu);
+    tray.setContextMenu(trayMenu);
     tray.on("double-click", () => {
       if (!win) return;
       if (win.isVisible()) win.hide();
@@ -574,13 +687,35 @@ ipcMain.handle("settings:save", (_e, patch) => {
     "displayId"
   ];
 
+  // LUMEN 4.0 settings are validated before being stored
+  const validators = {
+    lyricStyle: (v) => (["reel-3d", "cinematic", "minimal", "constellation"].includes(v) ? v : undefined),
+    musicService: (v) => (["spotify", "apple-music", "universal"].includes(v) ? v : undefined),
+    frameRateMode: (v) => (v === "battery" ? "battery" : "auto"),
+    chameleon: (v) => !!v,
+    vinylSpin: (v) => !!v,
+    lyricOffset: (v) => {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return undefined;
+      return Math.max(-10, Math.min(10, Math.round(n * 10) / 10));
+    }
+  };
+
+  if (!patch || typeof patch !== "object") patch = {};
+
   let displayChanged = false;
   if ("displayId" in patch && patch.displayId !== settings.displayId) {
     displayChanged = true;
   }
 
   for (const key of allowed) {
-    if (key in patch) settings[key] = patch[key];
+    if (key in patch && !(key in validators)) settings[key] = patch[key];
+  }
+
+  for (const [key, validate] of Object.entries(validators)) {
+    if (!(key in patch)) continue;
+    const value = validate(patch[key]);
+    if (value !== undefined) settings[key] = value;
   }
 
   if ("launchAtLogin" in patch) {
@@ -614,8 +749,14 @@ ipcMain.handle("window:set-click-through", (_e, enabled) => {
   return settings.clickThrough;
 });
 
-// Used when hovering over UI elements in everywhere mode
+// Used when hovering over UI elements in everywhere mode (and over the Dynamic Pill)
 ipcMain.handle("window:set-ignore-mouse", (_e, ignore) => {
+  if (settings.mode === "pill" && win) {
+    // Pill mode is always click-through outside the pill itself
+    if (ignore) win.setIgnoreMouseEvents(true, { forward: true });
+    else win.setIgnoreMouseEvents(false);
+    return;
+  }
   if (settings.mode === "everywhere" && win) {
     // If clickThrough is disabled globally, ignore is always false
     if (!settings.clickThrough) {
@@ -893,6 +1034,51 @@ ipcMain.handle("spotify:repeat", async (_e, state) => spotifyPlayerAction(`repea
 
 const { execFile } = require("child_process");
 
+// ----------------------------------------------------
+// APPLE MUSIC ALBUM ARTWORK (macOS)
+// ----------------------------------------------------
+// Music.app's AppleScript data has no artwork URL. mac-artwork.js exports the
+// track's embedded cover, or finds the Apple Music catalog cover for streamed
+// songs. The first lookup for an album waits at most ~1.2s; a slower lookup
+// finishes in the background and the next poll picks it up from the cache.
+
+let macArtwork = null;
+
+function getMacArtwork() {
+  if (macArtwork || process.platform !== "darwin") return macArtwork;
+  try {
+    macArtwork = require("./mac-artwork");
+    macArtwork.configure({
+      fetch: (url, opts) => (net && typeof net.fetch === "function" ? net.fetch(url, opts) : fetch(url, opts)),
+      country: () => {
+        try {
+          return app.getLocaleCountryCode();
+        } catch {
+          return "";
+        }
+      }
+    });
+  } catch (err) {
+    console.warn("Apple Music artwork unavailable:", err.message);
+  }
+  return macArtwork;
+}
+
+async function withAppleMusicArtwork(result, query) {
+  const artwork = getMacArtwork();
+  if (!artwork || !result || !query || !(query.track || query.album)) return result;
+  try {
+    const image = await Promise.race([
+      artwork.getArtwork(query),
+      new Promise((r) => setTimeout(() => r(""), 1200))
+    ]);
+    if (image) result.image = image;
+  } catch {
+    // keep the default art
+  }
+  return result;
+}
+
 function getAppleMusicCurrent() {
   return new Promise((resolve) => {
     if (process.platform !== "darwin") {
@@ -932,7 +1118,7 @@ function getAppleMusicCurrent() {
       const raw = stdout.trim();
       if (raw.startsWith("OK|||")) {
         const parts = raw.split("|||");
-        resolve({
+        const result = {
           connected: true,
           service: "apple-music",
           playing: parts[6] === "playing",
@@ -941,8 +1127,10 @@ function getAppleMusicCurrent() {
           album: parts[3] || "",
           progressMs: Math.round(parseFloat(parts[4] || "0") * 1000),
           durationMs: Math.round(parseFloat(parts[5] || "0") * 1000),
-          device: "Apple Music (Mac)"
-        });
+          device: "Apple Music (Mac)",
+          image: ""
+        };
+        withAppleMusicArtwork(result, { track: parts[1], artist: parts[2], album: parts[3] }).then(resolve);
       } else if (raw === "PAUSED" || raw === "IDLE") {
         resolve({ connected: true, service: "apple-music", playing: false });
       } else {
@@ -964,7 +1152,14 @@ function appleMusicAction(action, arg = null) {
     else if (action === "pause") script = 'tell application "Music" to pause';
     else if (action === "next") script = 'tell application "Music" to next track';
     else if (action === "previous") script = 'tell application "Music" to previous track';
-    else if (action === "seek" && arg !== null) script = `tell application "Music" to set player position to ${arg / 1000}`;
+    else if (action === "seek" && arg !== null && Number.isFinite(Number(arg))) {
+      script = `tell application "Music" to set player position to ${Math.max(0, Number(arg)) / 1000}`;
+    }
+
+    if (!script) {
+      reject(new Error(`Unsupported Apple Music action: ${action}`));
+      return;
+    }
 
     execFile("osascript", ["-e", script], { timeout: 2500 }, (err) => {
       if (err) reject(err);
@@ -975,6 +1170,109 @@ function appleMusicAction(action, arg = null) {
 
 ipcMain.handle("applemusic:current", () => getAppleMusicCurrent());
 ipcMain.handle("applemusic:control", (_e, action, arg) => appleMusicAction(action, arg));
+
+// ----------------------------------------------------
+// UNIVERSAL SYSTEM MEDIA (Windows SMTC bridge / macOS AppleScript fallback)
+// ----------------------------------------------------
+
+let mediaBridge = null;
+let mediaBridgeLoadError = "";
+
+function getMediaBridge() {
+  if (mediaBridge || mediaBridgeLoadError) return mediaBridge;
+  try {
+    mediaBridge = require("./media-bridge");
+  } catch (err) {
+    mediaBridgeLoadError = err.message || "Media bridge unavailable";
+    console.error("Media bridge load error:", err);
+  }
+  return mediaBridge;
+}
+
+ipcMain.handle("media:current", async () => {
+  const bridge = getMediaBridge();
+  if (!bridge) return { connected: false, service: "universal", error: mediaBridgeLoadError };
+  try {
+    const res = await bridge.getCurrent();
+    if (process.platform === "darwin" && res && res.connected && res.track && !res.image && res.device === "Apple Music") {
+      return await withAppleMusicArtwork(res, { track: res.track, artist: res.artist, album: res.album });
+    }
+    return res;
+  } catch (err) {
+    return { connected: false, service: "universal", error: err.message };
+  }
+});
+
+ipcMain.handle("media:control", async (_e, action, arg) => {
+  const bridge = getMediaBridge();
+  if (!bridge) return false;
+  const allowedActions = ["playpause", "play", "pause", "next", "previous", "seek"];
+  if (!allowedActions.includes(action)) return false;
+  try {
+    return await bridge.control(action, arg);
+  } catch (err) {
+    console.warn("Media control error:", err.message);
+    return false;
+  }
+});
+
+// ----------------------------------------------------
+// CHAMELEON MODE: Album artwork proxy
+// ----------------------------------------------------
+// The renderer CSP blocks fetch() to image CDNs and cross-origin pixels would taint the
+// sampling canvas, so artwork is downloaded here and handed back as a data: URL.
+
+const artworkCache = new Map(); // url -> data URL (small LRU)
+const ARTWORK_MAX_BYTES = 4 * 1024 * 1024;
+
+ipcMain.handle("art:fetch", async (_e, url) => {
+  if (typeof url !== "string") return null;
+  // Windows SMTC thumbnails are already data: URLs (often far longer than 2 KB)
+  if (url.startsWith("data:image/")) return url.length <= ARTWORK_MAX_BYTES * 1.4 ? url : null;
+  if (url.length > 2048) return null;
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:") return null;
+
+  if (artworkCache.has(url)) {
+    const cached = artworkCache.get(url);
+    artworkCache.delete(url);
+    artworkCache.set(url, cached);
+    return cached;
+  }
+
+  try {
+    const res = await fetch(parsed.toString(), { signal: AbortSignal.timeout(6000) });
+    if (!res.ok) return null;
+    const type = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (!type.startsWith("image/") || type === "image/svg+xml") return null;
+    const declared = Number(res.headers.get("content-length") || 0);
+    if (declared > ARTWORK_MAX_BYTES) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > ARTWORK_MAX_BYTES) return null;
+    const dataUrl = `data:${type};base64,${buf.toString("base64")}`;
+    artworkCache.set(url, dataUrl);
+    while (artworkCache.size > 20) artworkCache.delete(artworkCache.keys().next().value);
+    return dataUrl;
+  } catch (err) {
+    console.warn("Artwork fetch notice:", err.message);
+    return null;
+  }
+});
+
+// ----------------------------------------------------
+// DYNAMIC PILL & APP INFO
+// ----------------------------------------------------
+
+ipcMain.handle("display:info", () => getDisplayInfo());
+ipcMain.handle("app:info", () => ({
+  version: app.getVersion(),
+  platform: process.platform
+}));
 
 // ----------------------------------------------------
 // AUTO-UPDATER CONFIGURATION (GitHub Releases)
@@ -1089,8 +1387,33 @@ function fetchLatestGitHubRelease() {
   });
 }
 
+// macOS in-app updater (ad-hoc signed builds cannot use Squirrel.Mac)
+let macUpdater = null;
+
+function sendUpdaterStatus(payload) {
+  if (win && win.webContents && !win.webContents.isDestroyed()) {
+    win.webContents.send("updater:status", payload);
+  }
+}
+
+function getMacUpdater() {
+  if (macUpdater || process.platform !== "darwin" || !app.isPackaged) return macUpdater;
+  try {
+    const { createMacUpdater } = require("./mac-updater");
+    macUpdater = createMacUpdater({ app, net, onStatus: sendUpdaterStatus });
+  } catch (err) {
+    console.error("Mac updater unavailable:", err);
+  }
+  return macUpdater;
+}
+
 ipcMain.handle("updater:check", async () => {
   const currentVersion = app.getVersion();
+
+  // macOS packaged build: download + verify + swap LUMEN.app in place (no DMG reinstall)
+  const mac = getMacUpdater();
+  if (mac) return mac.check();
+
   if (win && win.webContents) {
     win.webContents.send("updater:status", { status: "checking", message: "Checking for updates..." });
   }
@@ -1125,6 +1448,8 @@ ipcMain.handle("updater:check", async () => {
           macDownloadUrl: macUrl,
           winDownloadUrl: winUrl,
           releaseUrl: latest.htmlUrl,
+          manual: true,
+          downloadUrl: isMac ? macUrl : winUrl,
           message: isMac 
             ? `LUMEN v${latest.version} is available! Click to download DMG.`
             : `LUMEN v${latest.version} is available!`
@@ -1153,7 +1478,11 @@ ipcMain.handle("updater:check", async () => {
 });
 
 ipcMain.handle("updater:install", () => {
-  autoUpdater.quitAndInstall();
+  const mac = getMacUpdater();
+  if (mac) return mac.install();
+  // Windows: run the downloaded NSIS update silently and reopen LUMEN afterwards
+  autoUpdater.quitAndInstall(true, true);
+  return true;
 });
 
 // ----------------------------------------------------
@@ -1180,16 +1509,51 @@ app.whenReady().then(() => {
   createTray();
   registerShortcuts();
 
-  // Check for updates automatically in production
+  // Re-dock Everywhere / Ambient Lock / Dynamic Pill when a monitor is plugged in or
+  // out, or its resolution or scaling changes. applyModeToWindow re-sends the mode,
+  // which makes the renderer re-measure the notch for the pill.
+  let displayChangeTimer = null;
+  const onDisplayChange = () => {
+    clearTimeout(displayChangeTimer);
+    displayChangeTimer = setTimeout(() => {
+      if (!win || win.isDestroyed() || settings.mode === "desktop") return;
+      try {
+        applyModeToWindow(settings.mode);
+      } catch (err) {
+        console.warn("Display change notice:", err.message);
+      }
+    }, 300);
+  };
+  screen.on("display-added", onDisplayChange);
+  screen.on("display-removed", onDisplayChange);
+  screen.on("display-metrics-changed", (_event, _display, changed) => {
+    const metrics = Array.isArray(changed) ? changed : [];
+    // macOS changes the work area when the menu bar hides (full-screen Spaces); that
+    // must not re-measure the notch. On Windows it means the taskbar moved.
+    if (metrics.includes("bounds") || metrics.includes("scaleFactor") ||
+        (process.platform === "win32" && metrics.includes("workArea"))) {
+      onDisplayChange();
+    }
+  });
+
+  // Check for updates automatically in production (Windows: electron-updater,
+  // macOS: LUMEN's in-place updater). Downloads run in the background and the
+  // update installs on "Restart & Install" or the next time LUMEN quits.
   if (app.isPackaged) {
-    setTimeout(() => {
-      autoUpdater.checkForUpdates().catch(e => console.log("Update check:", e.message));
-    }, 6000);
+    const runUpdateCheck = (label) => {
+      const mac = getMacUpdater();
+      if (mac) {
+        mac.check({ background: true }).catch((e) => console.log(`${label}:`, e.message));
+      } else if (process.platform !== "darwin") {
+        autoUpdater.checkForUpdates().catch((e) => console.log(`${label}:`, e.message));
+      }
+    };
+    const mac = getMacUpdater();
+    if (mac) mac.cleanup();
+    setTimeout(() => runUpdateCheck("Update check"), 6000);
 
     // Periodically check every 2 hours
-    setInterval(() => {
-      autoUpdater.checkForUpdates().catch(e => console.log("Periodic update check:", e.message));
-    }, 2 * 60 * 60 * 1000);
+    setInterval(() => runUpdateCheck("Periodic update check"), 2 * 60 * 60 * 1000);
   }
 });
 
@@ -1197,6 +1561,14 @@ app.on("will-quit", () => {
   globalShortcut.unregisterAll();
   if (authServer) {
     try { authServer.close(); } catch {}
+  }
+  // Never leave the Windows SMTC PowerShell helper running after LUMEN quits
+  if (mediaBridge) {
+    try { mediaBridge.stop(); } catch {}
+  }
+  // macOS: a downloaded update installs quietly whenever LUMEN quits
+  if (macUpdater) {
+    try { macUpdater.installOnQuit(); } catch {}
   }
 });
 

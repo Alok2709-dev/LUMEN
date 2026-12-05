@@ -37,6 +37,15 @@ contextBridge.exposeInMainWorld("lumen", {
   controlAppleMusic: (action, arg) => ipcRenderer.invoke("applemusic:control", action, arg),
   getPlatform: () => process.platform,
 
+  // LUMEN 4.0: Universal System Media (Windows SMTC / macOS fallback) — no Client ID needed
+  currentMedia: () => ipcRenderer.invoke("media:current"),
+  controlMedia: (action, arg) => ipcRenderer.invoke("media:control", action, arg),
+
+  // LUMEN 4.0: Chameleon artwork proxy, Dynamic Pill display info, app info
+  fetchArtwork: (url) => ipcRenderer.invoke("art:fetch", url),
+  getDisplayInfo: () => ipcRenderer.invoke("display:info"),
+  getAppInfo: () => ipcRenderer.invoke("app:info"),
+
   // Events & Shortcuts
   onSpotifyStatus: (callback) => ipcRenderer.on("spotify:status", (_e, data) => callback(data)),
   onToast: (callback) => ipcRenderer.on("toast", (_e, msg) => callback(msg)),
