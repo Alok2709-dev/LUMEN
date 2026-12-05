@@ -74,30 +74,13 @@ let settings = {
 };
 
 // ----------------------------------------------------
-// HIGH-REFRESH (120 FPS ProMotion) GPU FLAGS
+// HIGH-REFRESH (120 FPS ProMotion)
 // ----------------------------------------------------
-// Chromium switches are only read at startup, so they are applied from the saved
-// preference before the app is ready. requestAnimationFrame already follows the
-// display's native refresh rate; these flags keep canvas/compositing on the GPU so
-// 120/144/240Hz frames stay smooth. "battery" mode skips them and the renderer caps at 60 FPS.
-function applyStartupPerformanceFlags() {
-  let mode = "auto";
-  try {
-    if (fs.existsSync(STORE)) {
-      const saved = JSON.parse(fs.readFileSync(STORE, "utf8"));
-      if (saved && saved.frameRateMode === "battery") mode = "battery";
-    }
-  } catch (err) {
-    console.warn("Performance flag pre-read warning:", err.message);
-  }
-  if (mode !== "battery") {
-    app.commandLine.appendSwitch("enable-gpu-rasterization");
-    app.commandLine.appendSwitch("enable-zero-copy");
-  }
-  return mode;
-}
-
-const startupFrameRateMode = applyStartupPerformanceFlags();
+// No Chromium GPU switches are forced: GPU rasterization is already on by default
+// on supported Windows and macOS GPUs, and forcing it would also turn it on for GPUs
+// Chromium blocks for rendering glitches (VMs, older drivers). requestAnimationFrame
+// follows the display's native refresh rate; "battery" mode is a 60 FPS cap applied
+// by the renderer at once.
 
 function loadSettings() {
   try {
@@ -1288,8 +1271,7 @@ ipcMain.handle("art:fetch", async (_e, url) => {
 ipcMain.handle("display:info", () => getDisplayInfo());
 ipcMain.handle("app:info", () => ({
   version: app.getVersion(),
-  platform: process.platform,
-  frameRateMode: startupFrameRateMode
+  platform: process.platform
 }));
 
 // ----------------------------------------------------
@@ -1526,6 +1508,33 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
   registerShortcuts();
+
+  // Re-dock Everywhere / Ambient Lock / Dynamic Pill when a monitor is plugged in or
+  // out, or its resolution or scaling changes. applyModeToWindow re-sends the mode,
+  // which makes the renderer re-measure the notch for the pill.
+  let displayChangeTimer = null;
+  const onDisplayChange = () => {
+    clearTimeout(displayChangeTimer);
+    displayChangeTimer = setTimeout(() => {
+      if (!win || win.isDestroyed() || settings.mode === "desktop") return;
+      try {
+        applyModeToWindow(settings.mode);
+      } catch (err) {
+        console.warn("Display change notice:", err.message);
+      }
+    }, 300);
+  };
+  screen.on("display-added", onDisplayChange);
+  screen.on("display-removed", onDisplayChange);
+  screen.on("display-metrics-changed", (_event, _display, changed) => {
+    const metrics = Array.isArray(changed) ? changed : [];
+    // macOS changes the work area when the menu bar hides (full-screen Spaces); that
+    // must not re-measure the notch. On Windows it means the taskbar moved.
+    if (metrics.includes("bounds") || metrics.includes("scaleFactor") ||
+        (process.platform === "win32" && metrics.includes("workArea"))) {
+      onDisplayChange();
+    }
+  });
 
   // Check for updates automatically in production (Windows: electron-updater,
   // macOS: LUMEN's in-place updater). Downloads run in the background and the

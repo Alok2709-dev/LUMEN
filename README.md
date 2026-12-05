@@ -9,7 +9,7 @@ Inspired by aesthetic Instagram Reels, LUMEN transforms your entire display into
 ## 🆕 What's New in 4.0
 
 - 🌌 **Constellation Lyrics Style** (Settings ➔ Lyrics): luminous floating cosmic typography over a GPU-accelerated starfield. Stars drift, twinkle with the bass, burst gently on the beat, and draw constellation lines to the word being sung.
-- 🚀 **True 120 FPS ProMotion Engine**: the animation loop is now frame-rate independent (`performance.now()` delta time), so 60/120/144/240Hz displays all run at their native refresh rate without speeding up lyrics. The lyric DOM is only rebuilt when the line or active word changes; the seek bar, glow, starfield and pill EQ run on GPU transforms/canvas. Settings ➔ System ➔ **Refresh Rate / Performance** offers *Auto / ProMotion 120+ FPS* or *60 FPS Battery Saver* (GPU flags apply on the next launch).
+- 🚀 **True 120 FPS ProMotion Engine**: the animation loop is now frame-rate independent (`performance.now()` delta time), so 60/120/144/240Hz displays all run at their native refresh rate without speeding up lyrics. The lyric DOM is only rebuilt when the line or active word changes; the seek bar, glow, starfield and pill EQ run on GPU transforms/canvas. Settings ➔ System ➔ **Refresh Rate / Performance** offers *Auto / ProMotion 120+ FPS* or *60 FPS Battery Saver* (applies instantly).
 - 🦎 **Chameleon Mode** (Settings ➔ Lighting ➔ *Auto-Match Album Art*): samples the current artwork's two most vibrant colors and smoothly morphs the edge glow, radial aura, constellation stars and lyric accents on every song change.
 - 🎧 **Zero-Setup Universal System Media** (Settings ➔ Music Service ➔ *System Media*): no Spotify Client ID needed. On Windows, LUMEN reads the system media controls (SMTC) through a small background PowerShell/WinRT helper, covering Spotify, Apple Music, YouTube Music, Chrome, Edge and more. On macOS it follows Spotify and Music.app automatically.
 - 💊 **Dynamic Pill Mode** (`Ctrl + Alt + P`): a compact island that hugs the MacBook notch (top-center on Windows) with spinning mini art, live EQ bars and a scrolling lyric line. Hover to expand for playback controls and sync offset.
@@ -132,7 +132,7 @@ To deliver the exact dark ambient aesthetic from the Instagram Reel, LUMEN provi
 
 ```
 LUMEN/
-├── main.js             # Electron main process (Window modes incl. Dynamic Pill, IPC, Spotify OAuth & API, Shortcuts, Tray, GPU flags)
+├── main.js             # Electron main process (Window modes incl. Dynamic Pill, IPC, Spotify OAuth & API, Shortcuts, Tray, Auto-update)
 ├── media-bridge.js     # Universal System Media: Windows SMTC PowerShell/WinRT helper + macOS AppleScript fallback
 ├── mac-artwork.js      # Apple Music album covers on macOS (embedded artwork + Apple Music catalog)
 ├── mac-updater.js      # macOS in-place updater (download, verify, swap LUMEN.app, relaunch)
