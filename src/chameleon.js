@@ -43,6 +43,7 @@
   // extractPalette defaults
   const DEFAULT_SAMPLE_SIZE = 64;
   const DEFAULT_TIMEOUT_MS = 4000;
+  const MAX_TIMEOUT_MS = 60000;           // setTimeout overflows above 2^31-1 ms
   const CACHE_LIMIT = 30;
   const MAX_SRC_KEY_LENGTH = 2048;
 
@@ -410,7 +411,8 @@
       if (typeof src !== "string" || !src) return Promise.resolve(null);
 
       const size = clamp(Math.round(Number(o.size) || DEFAULT_SAMPLE_SIZE), 8, 256);
-      const timeoutMs = Number(o.timeoutMs) > 0 ? Number(o.timeoutMs) : DEFAULT_TIMEOUT_MS;
+      // Clamp so huge values (or Infinity) cannot overflow setTimeout to ~0 ms
+      const timeoutMs = Number(o.timeoutMs) > 0 ? Math.min(Number(o.timeoutMs), MAX_TIMEOUT_MS) : DEFAULT_TIMEOUT_MS;
       let key = null;
       if (o.cacheKey !== undefined && o.cacheKey !== null && o.cacheKey !== "") key = "k:" + String(o.cacheKey);
       else if (src.length < MAX_SRC_KEY_LENGTH) key = "s:" + src;
@@ -484,21 +486,30 @@
     /**
      * Start morphing toward new colors, beginning from the current
      * interpolated colors (no jumps). Invalid hex keeps that slot's target.
-     * Re-targeting to the identical pair is a no-op (no restart).
-     * durationMs <= 0 snaps immediately (next step() reports the change).
+     * durationMs: omitted / null / non-numeric / non-finite -> 1200 ms default;
+     *   <= 0 snaps immediately (next step() reports the change).
+     * Re-targeting to the identical pair with a positive duration is a no-op
+     * (an in-flight morph keeps its timing); with durationMs <= 0 it snaps
+     * straight to that target.
      */
-    setTarget(primaryHex, secondaryHex, durationMs = DEFAULT_TWEEN_MS) {
+    setTarget(primaryHex, secondaryHex, durationMs) {
       const p = hexToLinear(primaryHex) || this._to[0].slice();
       const s = hexToLinear(secondaryHex) || this._to[1].slice();
-      const sameTarget = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
-      if (sameTarget(p, this._to[0]) && sameTarget(s, this._to[1])) return this;
+      const d = durationMs === undefined || durationMs === null ? NaN : Number(durationMs);
+      const duration = !Number.isFinite(d) ? DEFAULT_TWEEN_MS : d > 0 ? d : 0;
 
-      this._from = [this._cur[0].slice(), this._cur[1].slice()];
-      this._to = [p, s];
+      const sameTarget = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+      const unchanged = sameTarget(p, this._to[0]) && sameTarget(s, this._to[1]);
+      if (unchanged && duration > 0) return this;
+
+      if (!unchanged) {
+        this._from = [this._cur[0].slice(), this._cur[1].slice()];
+        this._to = [p, s];
+      }
       this._elapsed = 0;
-      const d = Number(durationMs);
-      this._duration = Number.isFinite(d) && d > 0 ? d : 0;
-      if (this._duration === 0) {
+      this._duration = duration;
+      if (duration === 0) {
+        this._from = [p.slice(), s.slice()];
         this._cur = [p.slice(), s.slice()];
         this._animating = false;
         this._refreshOutputs();

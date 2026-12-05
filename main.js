@@ -10,7 +10,8 @@ const {
   globalShortcut,
   screen,
   session,
-  desktopCapturer
+  desktopCapturer,
+  net
 } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const path = require("path");
@@ -1022,6 +1023,51 @@ ipcMain.handle("spotify:repeat", async (_e, state) => spotifyPlayerAction(`repea
 
 const { execFile } = require("child_process");
 
+// ----------------------------------------------------
+// APPLE MUSIC ALBUM ARTWORK (macOS)
+// ----------------------------------------------------
+// Music.app's AppleScript data has no artwork URL. mac-artwork.js exports the
+// track's embedded cover, or finds the Apple Music catalog cover for streamed
+// songs. The first lookup for an album waits at most ~1.2s; a slower lookup
+// finishes in the background and the next poll picks it up from the cache.
+
+let macArtwork = null;
+
+function getMacArtwork() {
+  if (macArtwork || process.platform !== "darwin") return macArtwork;
+  try {
+    macArtwork = require("./mac-artwork");
+    macArtwork.configure({
+      fetch: (url, opts) => (net && typeof net.fetch === "function" ? net.fetch(url, opts) : fetch(url, opts)),
+      country: () => {
+        try {
+          return app.getLocaleCountryCode();
+        } catch {
+          return "";
+        }
+      }
+    });
+  } catch (err) {
+    console.warn("Apple Music artwork unavailable:", err.message);
+  }
+  return macArtwork;
+}
+
+async function withAppleMusicArtwork(result, query) {
+  const artwork = getMacArtwork();
+  if (!artwork || !result || !query || !(query.track || query.album)) return result;
+  try {
+    const image = await Promise.race([
+      artwork.getArtwork(query),
+      new Promise((r) => setTimeout(() => r(""), 1200))
+    ]);
+    if (image) result.image = image;
+  } catch {
+    // keep the default art
+  }
+  return result;
+}
+
 function getAppleMusicCurrent() {
   return new Promise((resolve) => {
     if (process.platform !== "darwin") {
@@ -1061,7 +1107,7 @@ function getAppleMusicCurrent() {
       const raw = stdout.trim();
       if (raw.startsWith("OK|||")) {
         const parts = raw.split("|||");
-        resolve({
+        const result = {
           connected: true,
           service: "apple-music",
           playing: parts[6] === "playing",
@@ -1070,8 +1116,10 @@ function getAppleMusicCurrent() {
           album: parts[3] || "",
           progressMs: Math.round(parseFloat(parts[4] || "0") * 1000),
           durationMs: Math.round(parseFloat(parts[5] || "0") * 1000),
-          device: "Apple Music (Mac)"
-        });
+          device: "Apple Music (Mac)",
+          image: ""
+        };
+        withAppleMusicArtwork(result, { track: parts[1], artist: parts[2], album: parts[3] }).then(resolve);
       } else if (raw === "PAUSED" || raw === "IDLE") {
         resolve({ connected: true, service: "apple-music", playing: false });
       } else {
@@ -1134,7 +1182,11 @@ ipcMain.handle("media:current", async () => {
   const bridge = getMediaBridge();
   if (!bridge) return { connected: false, service: "universal", error: mediaBridgeLoadError };
   try {
-    return await bridge.getCurrent();
+    const res = await bridge.getCurrent();
+    if (process.platform === "darwin" && res && res.connected && res.track && !res.image && res.device === "Apple Music") {
+      return await withAppleMusicArtwork(res, { track: res.track, artist: res.artist, album: res.album });
+    }
+    return res;
   } catch (err) {
     return { connected: false, service: "universal", error: err.message };
   }
@@ -1325,8 +1377,33 @@ function fetchLatestGitHubRelease() {
   });
 }
 
+// macOS in-app updater (ad-hoc signed builds cannot use Squirrel.Mac)
+let macUpdater = null;
+
+function sendUpdaterStatus(payload) {
+  if (win && win.webContents && !win.webContents.isDestroyed()) {
+    win.webContents.send("updater:status", payload);
+  }
+}
+
+function getMacUpdater() {
+  if (macUpdater || process.platform !== "darwin" || !app.isPackaged) return macUpdater;
+  try {
+    const { createMacUpdater } = require("./mac-updater");
+    macUpdater = createMacUpdater({ app, net, onStatus: sendUpdaterStatus });
+  } catch (err) {
+    console.error("Mac updater unavailable:", err);
+  }
+  return macUpdater;
+}
+
 ipcMain.handle("updater:check", async () => {
   const currentVersion = app.getVersion();
+
+  // macOS packaged build: download + verify + swap LUMEN.app in place (no DMG reinstall)
+  const mac = getMacUpdater();
+  if (mac) return mac.check();
+
   if (win && win.webContents) {
     win.webContents.send("updater:status", { status: "checking", message: "Checking for updates..." });
   }
@@ -1361,6 +1438,8 @@ ipcMain.handle("updater:check", async () => {
           macDownloadUrl: macUrl,
           winDownloadUrl: winUrl,
           releaseUrl: latest.htmlUrl,
+          manual: true,
+          downloadUrl: isMac ? macUrl : winUrl,
           message: isMac 
             ? `LUMEN v${latest.version} is available! Click to download DMG.`
             : `LUMEN v${latest.version} is available!`
@@ -1389,7 +1468,11 @@ ipcMain.handle("updater:check", async () => {
 });
 
 ipcMain.handle("updater:install", () => {
-  autoUpdater.quitAndInstall();
+  const mac = getMacUpdater();
+  if (mac) return mac.install();
+  // Windows: run the downloaded NSIS update silently and reopen LUMEN afterwards
+  autoUpdater.quitAndInstall(true, true);
+  return true;
 });
 
 // ----------------------------------------------------
@@ -1416,16 +1499,24 @@ app.whenReady().then(() => {
   createTray();
   registerShortcuts();
 
-  // Check for updates automatically in production
+  // Check for updates automatically in production (Windows: electron-updater,
+  // macOS: LUMEN's in-place updater). Downloads run in the background and the
+  // update installs on "Restart & Install" or the next time LUMEN quits.
   if (app.isPackaged) {
-    setTimeout(() => {
-      autoUpdater.checkForUpdates().catch(e => console.log("Update check:", e.message));
-    }, 6000);
+    const runUpdateCheck = (label) => {
+      const mac = getMacUpdater();
+      if (mac) {
+        mac.check({ background: true }).catch((e) => console.log(`${label}:`, e.message));
+      } else if (process.platform !== "darwin") {
+        autoUpdater.checkForUpdates().catch((e) => console.log(`${label}:`, e.message));
+      }
+    };
+    const mac = getMacUpdater();
+    if (mac) mac.cleanup();
+    setTimeout(() => runUpdateCheck("Update check"), 6000);
 
     // Periodically check every 2 hours
-    setInterval(() => {
-      autoUpdater.checkForUpdates().catch(e => console.log("Periodic update check:", e.message));
-    }, 2 * 60 * 60 * 1000);
+    setInterval(() => runUpdateCheck("Periodic update check"), 2 * 60 * 60 * 1000);
   }
 });
 
@@ -1437,6 +1528,10 @@ app.on("will-quit", () => {
   // Never leave the Windows SMTC PowerShell helper running after LUMEN quits
   if (mediaBridge) {
     try { mediaBridge.stop(); } catch {}
+  }
+  // macOS: a downloaded update installs quietly whenever LUMEN quits
+  if (macUpdater) {
+    try { macUpdater.installOnQuit(); } catch {}
   }
 });
 

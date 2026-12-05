@@ -82,6 +82,7 @@
 
   const EQ_RATES = [5.1, 7.3, 6.2, 8.9, 10.7];
   const EQ_PHASES = [0, 1.7, 3.1, 4.4, 5.6];
+  const EQ_GAINS = [1, 1, 1.05, 1.15, 1.3]; // treble energy runs lower than bass in real music
   const ZERO_AUDIO = Object.freeze({ bass: 0, mid: 0, treble: 0, beat: 0 });
 
   // ----------------------------------------------------
@@ -150,7 +151,7 @@
       g.artC = { x: x0 + artPad, y: artPad, s: FLOAT_ART / ART_SIZE };
       g.eqC = { x: x0 + cw - 15 - EQ_WIDTH, y: (ch - EQ_HEIGHT) / 2, s: 1 };
       const textLeft = g.artC.x + FLOAT_ART + 11;
-      const textRight = g.eqC.x - 12;
+      const textRight = g.eqC.x - 15; // fade gutter ends ~5px before the EQ bars
       g.lyricC = { x: textLeft - LYRIC_GUTTER, y: 0, w: textRight - textLeft + 2 * LYRIC_GUTTER, h: ch, center: false };
       g.eqE = { x: ew - 20 - EQ_WIDTH, y: g.ct + 3, s: 1 };
       g.infoPadRight = EQ_WIDTH + 12; // keep kicker / title clear of the EQ in the corner
@@ -212,7 +213,7 @@
 
     const bands = [bass, bass * 0.55 + mid * 0.45, mid, mid * 0.45 + treble * 0.55, treble];
     for (let i = 0; i < EQ_BARS; i++) {
-      const band = bands[i];
+      const band = Math.min(1, bands[i] * EQ_GAINS[i]);
       const wobble = 0.5 * Math.sin(tSec * EQ_RATES[i] + EQ_PHASES[i]) +
         0.5 * Math.sin(tSec * EQ_RATES[i] * 1.9 + EQ_PHASES[i] * 2.3);
       const v = 0.14 + 0.66 * Math.pow(band, 1.1) + 0.12 * beat + wobble * (0.1 + 0.2 * band);
@@ -453,7 +454,12 @@
       this._expandTimer = 0;
       const want = this._visible && (this._hovering || this._kbFocus);
       if (want === this._expanded) return;
-      const delay = want ? (this._kbFocus ? 0 : HOVER_INTENT_MS) : COLLAPSE_DELAY_MS;
+      if (want && this._kbFocus) {
+        // Keyboard: expand synchronously so the very next Tab can reach the controls
+        this._applyExpanded(true);
+        return;
+      }
+      const delay = want ? HOVER_INTENT_MS : COLLAPSE_DELAY_MS;
       this._expandTimer = setTimeout(() => {
         this._expandTimer = 0;
         this._applyExpanded(want);

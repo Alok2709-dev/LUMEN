@@ -796,7 +796,7 @@ async function pollAppleMusic(force = false) {
     lastSyncTime = now;
     localProgressMs = res.progressMs || 0;
 
-    updateNowPlayingUI(res.track, res.artist, res.album || "Apple Music", "art.svg");
+    updateNowPlayingUI(res.track, res.artist, res.album || "Apple Music", res.image || "art.svg");
 
     $("sourceStatusText").textContent = isPlaying ? "NOW PLAYING · APPLE MUSIC " : "PAUSED · APPLE MUSIC ";
     updatePlayPauseIcons(isPlaying);
@@ -994,6 +994,7 @@ function runDemoProgress() {
 const BATTERY_FRAME_MS = 1000 / 60;
 const MAX_VISUAL_DT_MS = 100;
 let constellationActive = false;
+let appVersion = "4.0.0";
 
 function updateSeekBar(fraction) {
   const seekFill = $("seekFill");
@@ -1776,17 +1777,19 @@ function setupEventListeners() {
     if (data.status === "checking") {
       updateStatusText.textContent = "Checking for new updates...";
     } else if (data.status === "available") {
-      const isMac = data.isMac || (window.lumen.getPlatform && window.lumen.getPlatform() === "darwin");
-      if (isMac) {
-        updateStatusText.textContent = `Update v${data.version} available! Click below to download DMG:`;
+      // manual = this copy of LUMEN cannot update itself (dev build, running from the DMG,
+      // read-only folder, no update package): offer the download link instead
+      if (data.manual) {
+        const isMac = data.isMac || (window.lumen.getPlatform && window.lumen.getPlatform() === "darwin");
+        updateStatusText.textContent = data.message || `Update v${data.version} available! Click below to download:`;
         if (btnInstallUpdate) {
-          btnInstallUpdate.textContent = `Download Mac DMG (v${data.version}) ↗`;
+          btnInstallUpdate.textContent = isMac ? `Download Mac DMG (v${data.version}) ↗` : `Download v${data.version} ↗`;
           btnInstallUpdate.dataset.action = "download-dmg";
-          btnInstallUpdate.dataset.url = data.macDownloadUrl || `https://github.com/Alok2709-dev/LUMEN/releases/latest`;
+          btnInstallUpdate.dataset.url = data.downloadUrl || (isMac ? data.macDownloadUrl : data.winDownloadUrl) || "https://github.com/Alok2709-dev/LUMEN/releases/latest";
           btnInstallUpdate.style.display = "block";
         }
         if (updateProgressBar) updateProgressBar.style.display = "none";
-        toast(`LUMEN v${data.version} available for Mac!`);
+        toast(`LUMEN v${data.version} is available!`);
       } else {
         updateStatusText.textContent = `Update v${data.version} available! Downloading...`;
         if (updateProgressBar) updateProgressBar.style.display = "block";
@@ -1806,7 +1809,7 @@ function setupEventListeners() {
       }
       toast(`Update ready! Click 'Restart & Install' in Settings.`);
     } else if (data.status === "not-available") {
-      updateStatusText.textContent = `LUMEN is currently up to date ✓ (v${data.version || '3.1.1'})`;
+      updateStatusText.textContent = `LUMEN is currently up to date ✓ (v${data.version || appVersion})`;
       toast("LUMEN is up to date");
       if (btnInstallUpdate) btnInstallUpdate.style.display = "none";
       if (updateProgressBar) updateProgressBar.style.display = "none";
@@ -2067,7 +2070,10 @@ function initLumenModules() {
   try {
     const info = await window.lumen.getAppInfo();
     if (info) {
-      if (info.version) setTextIfChanged("appVersionLabel", `v${info.version}`);
+      if (info.version) {
+        appVersion = info.version;
+        setTextIfChanged("appVersionLabel", `v${info.version}`);
+      }
       if (info.frameRateMode) startupFrameRateMode = info.frameRateMode;
     }
   } catch (err) {
