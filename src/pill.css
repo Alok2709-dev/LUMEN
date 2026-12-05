@@ -924,6 +924,11 @@ body.mode-pill .toast-pill.show {
     animation: none !important;
   }
 
+  /* Without the fade the outgoing line would sit on top of the new one */
+  .dp-line.is-out {
+    display: none;
+  }
+
   /* No marquee: clip long lines with an ellipsis instead */
   .dp-line.is-marquee .dp-track {
     flex: 1 1 auto;
