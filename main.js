@@ -31,7 +31,7 @@ const STORE = path.join(app.getPath("userData"), "lumen-settings.json");
 const VALID_MODES = ["desktop", "everywhere", "ambient-lock", "pill"];
 
 // Fixed window size for the Dynamic Pill (the pill itself grows inside this transparent area on hover)
-const PILL_WINDOW = { width: 480, height: 210 };
+const PILL_WINDOW = { width: 480, height: 240 }; // extra rows are click-through: room for toast + shadow
 
 let settings = {
   spotifyClientId: "",
@@ -177,6 +177,9 @@ function createWindow() {
     enableLargerThanScreen: true,
     fullscreenable: true,
     skipTaskbar: false,
+    // macOS: a click on the inactive window (the usual case for the Dynamic Pill)
+    // should press the button, not only activate LUMEN
+    acceptFirstMouse: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,

@@ -600,7 +600,7 @@ function refreshConstellationAnchors() {
   constellation.setAnchors(anchors);
 }
 
-const LRCLIB_HEADERS = { "Lrclib-Client": "LUMEN/4.0.0 (Ambient Music Companion by Alok Shukla)" };
+const LRCLIB_HEADERS = { "Lrclib-Client": "LUMEN/4.0.1 (Ambient Music Companion by Alok Shukla)" };
 
 // Browser / YouTube titles often carry "(Official Video)" etc. which break lyric matching
 function cleanTitleForLyrics(title) {
@@ -1015,7 +1015,7 @@ function runDemoProgress() {
 const BATTERY_FRAME_MS = 1000 / 60;
 const MAX_VISUAL_DT_MS = 100;
 let constellationActive = false;
-let appVersion = "4.0.0";
+let appVersion = "4.0.1";
 
 function updateSeekBar(fraction) {
   const seekFill = $("seekFill");
