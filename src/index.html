@@ -4,11 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self' https://fonts.gstatic.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; connect-src https://api.spotify.com https://accounts.spotify.com https://lrclib.net https://fonts.googleapis.com https://fonts.gstatic.com;">
-  <title>LUMEN 3.0</title>
+  <title>LUMEN 4.0</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,700;1,400;1,700&family=Manrope:wght@400;500;600;700;800&family=Syne:wght@700;800&family=Playfair+Display:ital,wght@1,600;1,700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,700;1,400;1,700&family=Manrope:wght@400;500;600;700;800&family=Syne:wght@700;800&family=Playfair+Display:ital,wght@1,600;1,700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="pill.css">
 </head>
 <body class="mode-desktop">
   <div class="app-container" id="appContainer">
@@ -23,12 +24,15 @@
       <div class="ambient-radial-aura" id="ambientRadial"></div>
     </div>
 
+    <!-- LUMEN 4.0: Cosmic Constellation starfield (drawn only for the Constellation lyrics style) -->
+    <canvas class="constellation-canvas" id="constellationCanvas" aria-hidden="true"></canvas>
+
     <!-- Desktop Window Titlebar (hidden in Everywhere/Ambient Lock) -->
     <header class="window-titlebar" id="windowTitlebar">
       <div class="brand">
         <span class="brand-orb"></span>
         <span class="brand-title">LUMEN</span>
-        <span class="brand-badge">3.0</span>
+        <span class="brand-badge">4.0</span>
         <span class="brand-author">by Alok Shukla</span>
       </div>
 
@@ -39,17 +43,21 @@
       </div>
 
       <nav class="mode-switcher-pills">
-        <button class="mode-pill active" data-mode="desktop" title="Desktop Window Mode">
+        <button class="mode-switch-btn active" data-mode="desktop" title="Desktop Window Mode">
           <svg viewBox="0 0 24 24" class="icon"><rect x="3" y="3" width="18" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-          DESKTOP
+          <span class="mode-label">DESKTOP</span>
         </button>
-        <button class="mode-pill" data-mode="everywhere" title="Full-Screen Transparent Overlay (Ctrl+Alt+M)">
+        <button class="mode-switch-btn" data-mode="everywhere" title="Full-Screen Transparent Overlay (Ctrl+Alt+M)">
           <svg viewBox="0 0 24 24" class="icon"><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/></svg>
-          EVERYWHERE
+          <span class="mode-label">EVERYWHERE</span>
         </button>
-        <button class="mode-pill" data-mode="ambient-lock" title="Ambient Music Lock Screen (Ctrl+Alt+K)">
+        <button class="mode-switch-btn" data-mode="ambient-lock" title="Ambient Music Lock Screen (Ctrl+Alt+K)">
           <svg viewBox="0 0 24 24" class="icon"><rect x="5" y="11" width="14" height="10" rx="2"/><circle cx="12" cy="16" r="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-          AMBIENT LOCK
+          <span class="mode-label">AMBIENT LOCK</span>
+        </button>
+        <button class="mode-switch-btn" data-mode="pill" title="Dynamic Pill around the notch / top-center (Ctrl+Alt+P)">
+          <svg viewBox="0 0 24 24" class="icon"><rect x="3" y="8" width="18" height="8" rx="4"/><circle cx="8" cy="12" r="1.5"/></svg>
+          <span class="mode-label">PILL</span>
         </button>
       </nav>
 
@@ -77,7 +85,7 @@
       
       <!-- Central Album Card (Collapsible/Toggleable) -->
       <section class="album-hero" id="albumHero">
-        <div class="artwork-frame">
+        <div class="artwork-frame" id="artworkFrame">
           <div class="artwork-ambient-halo" id="artworkHalo"></div>
           <img id="albumArtImg" src="art.svg" alt="Album Artwork" class="album-artwork">
           <div class="artwork-reflection"></div>
@@ -106,6 +114,11 @@
 
         <div class="lyrics-meta-pill">
           <span class="lyrics-source" id="lyricsSourceLabel">SYNCED LYRICS · LRCLIB</span>
+          <span class="lyric-sync-quick" id="lyricSyncQuick">
+            <button class="sync-btn" id="quickOffsetMinus" title="Lyrics later (−0.5s)">−0.5s</button>
+            <span class="sync-val" id="quickOffsetVal" title="Lyrics sync offset (+ = lyrics earlier)">SYNC ±0.0s</span>
+            <button class="sync-btn" id="quickOffsetPlus" title="Lyrics earlier (+0.5s)">+0.5s</button>
+          </span>
         </div>
       </section>
 
@@ -150,6 +163,10 @@
           <!-- Feature Toggles -->
           <button class="ctl-btn active" id="toggleArtworkBtn" title="Toggle Album View">
             <svg viewBox="0 0 24 24" class="icon"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </button>
+
+          <button class="ctl-btn" id="toggleVinylBtn" title="Vinyl Spin Artwork">
+            <svg viewBox="0 0 24 24" class="icon"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5" opacity="0.55"/><circle cx="12" cy="12" r="1.6"/></svg>
           </button>
 
           <button class="ctl-btn active" id="toggleAudioSyncBtn" title="Audio Reactivity Live">
@@ -209,6 +226,17 @@
 
         <!-- TAB 1: AMBIENT LIGHTING -->
         <section class="tab-pane active" id="tab-lighting">
+          <div class="setting-group toggle-row chameleon-row">
+            <div>
+              <div class="toggle-title">Auto-Match Album Art <span class="new-tag">CHAMELEON</span></div>
+              <div class="toggle-desc">Samples each song's artwork and smoothly morphs the edge glow, aura, constellation stars and lyric accents to its two most vibrant colors.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chameleonToggle">
+              <span class="slider-switch"></span>
+            </label>
+          </div>
+
           <div class="setting-group">
             <label class="setting-title">THEME PRESETS</label>
             <div class="preset-pill-grid">
@@ -218,7 +246,11 @@
               <button class="preset-btn" data-primary="#9d50bb" data-secondary="#6e48aa">Deep Amethyst</button>
               <button class="preset-btn" data-primary="#00f2fe" data-secondary="#4facfe">Aurora Teal</button>
               <button class="preset-btn" data-primary="#ffe082" data-secondary="#ffb300">Pure Gold</button>
+              <button class="preset-btn" data-primary="#a78bfa" data-secondary="#22d3ee">Nebula Drift</button>
+              <button class="preset-btn" data-primary="#c7d2fe" data-secondary="#6366f1">Stardust Ice</button>
+              <button class="preset-btn" data-primary="#fb7185" data-secondary="#7c3aed">Midnight Rose</button>
             </div>
+            <p class="setting-hint" id="chameleonPresetHint" style="display:none;">Presets apply when Auto-Match Album Art is off.</p>
           </div>
 
           <div class="setting-group">
@@ -301,6 +333,10 @@
               <div class="mode-card" data-mode="ambient-lock">
                 <div class="mode-card-title">Ambient Lock Screen</div>
                 <div class="mode-card-desc">Immersive pitch-black music screensaver with glowing borders, clock, and golden 3D lyrics.</div>
+              </div>
+              <div class="mode-card" data-mode="pill">
+                <div class="mode-card-title">Dynamic Pill <span class="new-tag">NEW</span></div>
+                <div class="mode-card-desc">Compact island that hugs the MacBook notch (top-center on Windows) with spinning art, live EQ and a scrolling lyric. Hover to expand. <b>Ctrl + Alt + P</b></div>
               </div>
             </div>
           </div>
@@ -392,7 +428,35 @@
                 <span class="btn-name">Minimalist Gold</span>
                 <span class="btn-sub">Clean understated typographic elegance with soft golden bloom.</span>
               </button>
+              <button class="style-choice-btn style-choice-cosmic" data-style="constellation">
+                <span class="btn-name">Constellation <span class="new-tag">NEW</span></span>
+                <span class="btn-sub">Luminous floating cosmic type over a living starfield that wires itself to the word being sung.</span>
+              </button>
             </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="range-header">
+              <span class="setting-title">LYRICS SYNC OFFSET</span>
+              <span class="range-val" id="lyricOffsetVal">±0.0s</span>
+            </div>
+            <div class="offset-btn-row">
+              <button class="btn-secondary" id="lyricOffsetMinus" title="Lyrics appear 0.5s later">−0.5s</button>
+              <button class="btn-secondary" id="lyricOffsetReset" title="Reset sync offset">Reset</button>
+              <button class="btn-secondary" id="lyricOffsetPlus" title="Lyrics appear 0.5s earlier">+0.5s</button>
+            </div>
+            <p class="setting-hint">Lyrics running late? Press <b>+0.5s</b>. Too early? Press <b>−0.5s</b>. Shortcut keys inside LUMEN: <b>[</b> and <b>]</b>.</p>
+          </div>
+
+          <div class="setting-group toggle-row">
+            <div>
+              <div class="toggle-title">Vinyl Spin Artwork</div>
+              <div class="toggle-desc">Turns the album artwork into a spinning vinyl record while music plays.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="vinylSpinToggle">
+              <span class="slider-switch"></span>
+            </label>
           </div>
 
           <div class="setting-group">
@@ -448,6 +512,27 @@
                 <svg viewBox="0 0 24 24" class="icon"><path d="M9 18V5l12-2v13M9 9l12-2M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg>
                 <span>Apple Music </span>
               </button>
+              <button class="service-choice-btn" id="btnServiceUniversal" data-service="universal">
+                <svg viewBox="0 0 24 24" class="icon"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4M10 8.5v5l4-2.5z"/></svg>
+                <span>System Media</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- UNIVERSAL SYSTEM MEDIA (Zero-Setup) -->
+          <div id="universalConfigSection" style="display: none;">
+            <div class="setting-group">
+              <div class="spotify-status-card universal-card disconnected" id="universalStatusCard">
+                <div class="spotify-status-indicator" id="universalStatusDot"></div>
+                <div class="spotify-status-text">
+                  <div class="title" id="universalStatusTitle">System Media · Starting…</div>
+                  <div class="subtitle" id="universalStatusSubtitle">Play a song in any app</div>
+                </div>
+              </div>
+            </div>
+            <div class="setting-group info-box">
+              <div class="info-title">Zero Setup · No Client ID</div>
+              <p>LUMEN auto-detects whatever is playing — Spotify, Apple Music, YouTube Music, Chrome, Edge and more — through Windows' built-in media controls (the same ones behind your volume flyout). On macOS it follows Spotify and Music.app automatically. Lyrics are matched via LRCLIB.</p>
             </div>
           </div>
 
@@ -519,7 +604,7 @@
               <div class="update-info">
                 <div class="update-version-row">
                   <span class="update-tag">CURRENT VERSION</span>
-                  <span class="update-version">v3.0.0</span>
+                  <span class="update-version" id="appVersionLabel">v4.0.0</span>
                 </div>
                 <div class="update-status-text" id="updateStatusText">Ready to check for updates</div>
                 <div class="update-progress-bar" id="updateProgressBar" style="display: none;">
@@ -531,6 +616,18 @@
                 <button class="btn-primary" id="btnInstallUpdate" style="display: none;">Restart & Install</button>
               </div>
             </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="range-header">
+              <span class="setting-title">REFRESH RATE / PERFORMANCE</span>
+              <span class="range-val" id="fpsMeterVal">— FPS</span>
+            </div>
+            <select class="lumen-select" id="frameRateSelect">
+              <option value="auto">Auto / ProMotion 120+ FPS (native refresh rate)</option>
+              <option value="battery">60 FPS Battery Saver</option>
+            </select>
+            <p class="setting-hint" id="frameRateHint">Auto follows your display (60 / 120 / 144 / 240Hz). Lyric timing is frame-rate independent either way.</p>
           </div>
 
           <div class="setting-group toggle-row">
@@ -575,8 +672,12 @@
                 <span class="key-desc">Enter Ambient Lock Screen</span>
               </div>
               <div class="shortcut-row">
+                <span class="key-combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>P</kbd></span>
+                <span class="key-desc">Toggle Dynamic Pill</span>
+              </div>
+              <div class="shortcut-row">
                 <span class="key-combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd></span>
-                <span class="key-desc">Play / Pause Spotify</span>
+                <span class="key-desc">Play / Pause Music</span>
               </div>
               <div class="shortcut-row">
                 <span class="key-combo"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>→</kbd></span>
@@ -598,7 +699,7 @@
       </div>
 
       <div class="drawer-footer">
-        <span>LUMEN 3.0 · Windows Ambient Experience</span>
+        <span>LUMEN 4.0 by Alok Shukla · Cosmic Constellation Edition</span>
       </div>
 
     </aside>
@@ -615,7 +716,7 @@
         </div>
 
         <h2 class="pro-modal-title">Your 5-Minute Immersion Trial has Concluded</h2>
-        <p class="pro-modal-subtitle">Unlock unlimited access to Everywhere Transparent Overlay, Ambient Music Lock Screen, Real-Time Beat Glow, and future constellation themes.</p>
+        <p class="pro-modal-subtitle">Unlock unlimited access to Everywhere Transparent Overlay, Ambient Music Lock Screen, the Dynamic Pill, and Real-Time Beat Glow.</p>
 
         <div class="pro-pricing-box">
           <div class="price-left">
@@ -659,6 +760,10 @@
 
   </div>
 
+  <!-- LUMEN 4.0 modules (each degrades gracefully if missing) -->
+  <script src="constellation.js"></script>
+  <script src="chameleon.js"></script>
+  <script src="pill.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>
