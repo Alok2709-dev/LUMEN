@@ -1259,6 +1259,48 @@ async function saveSettingsPatch(patch) {
   applySettings(updated);
 }
 
+// macOS wording: shortcuts are CommandOrControl+Alt (⌘ + ⌥ on a Mac), LUMEN starts
+// as a login item and keeps running from its menu bar icon.
+function applyMacLabels() {
+  const toMac = (text) => text.replace(/Ctrl(\s*\+\s*)Alt/g, "⌘$1⌥");
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (/Ctrl\s*\+\s*Alt/.test(node.nodeValue)) node.nodeValue = toMac(node.nodeValue);
+  }
+  document.querySelectorAll("[title]").forEach((el) => {
+    if (/Ctrl\s*\+\s*Alt/.test(el.title)) el.title = toMac(el.title);
+  });
+  document.querySelectorAll("kbd").forEach((kbd) => {
+    if (kbd.textContent === "Ctrl") kbd.textContent = "⌘ Cmd";
+    else if (kbd.textContent === "Alt") kbd.textContent = "⌥ Option";
+  });
+
+  const setRow = (inputId, title, desc) => {
+    const row = $(inputId) && $(inputId).closest(".toggle-row");
+    if (!row) return;
+    const t = row.querySelector(".toggle-title");
+    const d = row.querySelector(".toggle-desc");
+    if (t) t.textContent = title;
+    if (d) d.textContent = desc;
+  };
+  setRow("launchAtLoginToggle", "Open at Login", "Automatically starts LUMEN when you log in to your Mac.");
+  setRow("minimizeToTrayToggle", "Keep Running in the Menu Bar", "Closing the window keeps LUMEN running from its menu bar icon.");
+
+  document.querySelectorAll(".info-box .info-title").forEach((title) => {
+    if (!/Windows Lock Screen/.test(title.textContent)) return;
+    title.textContent = "macOS Lock Screen Note";
+    const p = title.parentElement && title.parentElement.querySelector("p");
+    if (!p) return;
+    const b = document.createElement("b");
+    b.textContent = "Ambient Lock Screen Mode";
+    p.replaceChildren(
+      "macOS does not let apps draw on the real lock screen. LUMEN's ",
+      b,
+      " (⌘ + ⌥ + K) gives you the same pitch-black ambient experience on your unlocked Mac, with a real-time clock, golden lyrics and edge lighting."
+    );
+  });
+}
+
 // ----------------------------------------------------
 // DISPLAY MODES & MULTI-MONITOR
 // ----------------------------------------------------
@@ -2163,6 +2205,7 @@ function initLumenModules() {
   // Platform Specific Defaults (MacBook Notch & Apple Music)
   const platform = window.lumen.getPlatform ? window.lumen.getPlatform() : "win32";
   if (platform === "darwin") {
+    applyMacLabels();
     // Auto-enable notch styling for MacBook screens
     if (saved.notchStyle === undefined) {
       document.body.classList.add("notch-active");
