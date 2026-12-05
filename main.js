@@ -317,7 +317,31 @@ function setMode(mode) {
   settings.mode = mode;
   applyModeToWindow(mode);
   saveSettings();
+  syncTrayMode(mode);
   return mode;
+}
+
+// Keep the tray's mode radio in step with the real mode (shortcuts, in-app buttons, refusals)
+let trayMenu = null;
+
+function syncTrayMode(mode) {
+  if (!tray || !trayMenu) return;
+  try {
+    const item = trayMenu.getMenuItemById(`mode-${mode}`);
+    if (item) item.checked = true;
+    tray.setContextMenu(trayMenu);
+  } catch (err) {
+    console.warn("Tray sync notice:", err.message);
+  }
+}
+
+// Picking an overlay mode from the tray also brings a hidden (minimized-to-tray) window back
+function setModeFromTray(mode) {
+  const applied = setMode(mode);
+  if (win && applied !== "desktop" && !win.isVisible()) {
+    if (applied === "pill") win.showInactive();
+    else win.show();
+  }
 }
 
 // Display details for the Dynamic Pill (notch detection on MacBooks)
@@ -414,7 +438,7 @@ function createTray() {
     tray = new Tray(icon);
     tray.setToolTip("LUMEN 4.0 by Alok Shukla — Cosmic Constellation Edition");
 
-    const contextMenu = Menu.buildFromTemplate([
+    trayMenu = Menu.buildFromTemplate([
       {
         label: "LUMEN 4.0 by Alok Shukla",
         enabled: false
@@ -430,28 +454,32 @@ function createTray() {
         }
       },
       {
+        id: "mode-desktop",
         label: "Desktop Mode",
         type: "radio",
         checked: settings.mode === "desktop",
-        click: () => setMode("desktop")
+        click: () => setModeFromTray("desktop")
       },
       {
+        id: "mode-everywhere",
         label: "Everywhere Overlay",
         type: "radio",
         checked: settings.mode === "everywhere",
-        click: () => setMode("everywhere")
+        click: () => setModeFromTray("everywhere")
       },
       {
+        id: "mode-pill",
         label: "Dynamic Pill",
         type: "radio",
         checked: settings.mode === "pill",
-        click: () => setMode("pill")
+        click: () => setModeFromTray("pill")
       },
       {
+        id: "mode-ambient-lock",
         label: "Ambient Lock Screen",
         type: "radio",
         checked: settings.mode === "ambient-lock",
-        click: () => setMode("ambient-lock")
+        click: () => setModeFromTray("ambient-lock")
       },
       { type: "separator" },
       {
@@ -487,7 +515,7 @@ function createTray() {
       }
     ]);
 
-    tray.setContextMenu(contextMenu);
+    tray.setContextMenu(trayMenu);
     tray.on("double-click", () => {
       if (!win) return;
       if (win.isVisible()) win.hide();

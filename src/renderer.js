@@ -1280,10 +1280,13 @@ function setModeUI(mode) {
     }
   }
 
-  if (mode !== "pill" && prevMode === "pill") {
-    // Leaving the pill: the window is clickable again everywhere
-    window.lumen.setIgnoreMouse(false);
+  if (mode === "pill" && prevMode !== "pill") {
+    // Full-window overlays cannot be used inside the small click-through pill window
+    hideProModal();
+    const drawer = $("settingsDrawer");
+    if (drawer) drawer.classList.remove("open");
   }
+  // (Mouse click-through for each mode is set by the main process in applyModeToWindow.)
 }
 
 let isPro = false;
@@ -1300,6 +1303,12 @@ async function switchMode(mode) {
   // The main process may refuse a PRO mode (trial over) and return the mode it applied
   const applied = (await window.lumen.setMode(mode)) || mode;
   setModeUI(applied);
+  if (applied !== mode && mode !== "desktop") {
+    // Main refused a PRO mode: the trial is over even if our countdown disagrees (e.g. after sleep)
+    await refreshLicenseStatus();
+    if (!isPro) showProModal();
+    return;
+  }
   const names = { desktop: "DESKTOP", everywhere: "EVERYWHERE", "ambient-lock": "AMBIENT LOCK", pill: "DYNAMIC PILL" };
   if (applied === mode) toast(`Switched to ${names[applied] || applied.toUpperCase()} Mode`);
 }
@@ -1396,7 +1405,9 @@ function setupEventListeners() {
 
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if ($("settingsDrawer").classList.contains("open")) {
+      if (settings.mode === "pill") {
+        switchMode("desktop");
+      } else if ($("settingsDrawer").classList.contains("open")) {
         $("settingsDrawer").classList.remove("open");
       } else if (settings.mode === "ambient-lock" || settings.mode === "everywhere" || settings.mode === "pill") {
         switchMode("desktop");
@@ -1847,7 +1858,7 @@ async function initLicensingEngine() {
   try {
     const status = await window.lumen.getLicenseStatus();
     isPro = !!status.isPro;
-    trialRemainingMs = typeof status.remainingMs === "number" ? status.remainingMs : 300000;
+    setTrialRemaining(typeof status.remainingMs === "number" ? status.remainingMs : 300000);
     hardwareId = status.hardwareId || "UNKNOWN";
 
     const modalHwId = $("modalHardwareId");
@@ -1968,6 +1979,34 @@ function applyProState() {
   }
 }
 
+// The trial is counted against an absolute deadline (like the main process does), so sleep,
+// throttled timers or a busy renderer can never stretch it
+let trialEndsAt = 0;
+
+function setTrialRemaining(ms) {
+  trialRemainingMs = Math.max(0, Number(ms) || 0);
+  trialEndsAt = Date.now() + trialRemainingMs;
+}
+
+async function refreshLicenseStatus() {
+  try {
+    const status = await window.lumen.getLicenseStatus();
+    isPro = !!status.isPro;
+    if (isPro) {
+      applyProState();
+      return;
+    }
+    setTrialRemaining(typeof status.remainingMs === "number" ? status.remainingMs : 0);
+    updateTrialDisplay();
+    if (trialRemainingMs <= 0 && trialTimerInterval) {
+      clearInterval(trialTimerInterval);
+      trialTimerInterval = null;
+    }
+  } catch (err) {
+    console.warn("License status refresh failed:", err);
+  }
+}
+
 function startTrialCountdown() {
   updateTrialDisplay();
   if (trialTimerInterval) clearInterval(trialTimerInterval);
@@ -1976,7 +2015,7 @@ function startTrialCountdown() {
       clearInterval(trialTimerInterval);
       return;
     }
-    trialRemainingMs = Math.max(0, trialRemainingMs - 1000);
+    trialRemainingMs = Math.max(0, trialEndsAt - Date.now());
     updateTrialDisplay();
     if (trialRemainingMs <= 0) {
       clearInterval(trialTimerInterval);
