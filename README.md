@@ -110,7 +110,7 @@ npm run dist
 ```
 Once the build completes, your installer will be in the `release/` folder:
 ```
-release/LUMEN-Setup-4.0.0.exe
+release/LUMEN-Setup-4.0.1.exe
 ```
 
 ---

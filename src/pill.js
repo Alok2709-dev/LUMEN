@@ -577,6 +577,9 @@
 
     setNotch(info) {
       if (this._destroyed) return this._geometry;
+      // Main just re-docked the window and forced click-through; forget the hover so
+      // the next pointer move over the pill makes it clickable again
+      this._setHover(false);
       const g = computeGeometry(info);
       this._geometry = g;
       const px = (v) => `${round2(v)}px`;
@@ -728,6 +731,7 @@
 
       const line = document.createElement("div");
       line.className = animate ? "dp-line" : "dp-line no-anim";
+      line.dir = "auto"; // Hebrew / Arabic / Urdu lines start at the right edge
       if (placeholder) line.classList.add("is-placeholder");
       const track = document.createElement("div");
       track.className = "dp-track";
@@ -749,7 +753,9 @@
       this._fitLine(slot);
 
       if (!prev) return;
-      if (animate) {
+      const entering = typeof prev.getAnimations === "function" &&
+        prev.getAnimations().some((a) => a.playState === "running" && a.animationName === "dp-line-in");
+      if (animate && !entering) {
         prev.classList.remove("no-anim");
         prev.classList.add("is-out");
         slot.leaving = prev;
@@ -778,7 +784,9 @@
         track.style.removeProperty("--dp-mq-dur");
         return;
       }
-      track.style.setProperty("--dp-mq-dist", `${mq.distance}px`);
+      // Right-to-left lines scroll the other way so they also start at their beginning
+      const rtl = getComputedStyle(line).direction === "rtl";
+      track.style.setProperty("--dp-mq-dist", `${rtl ? -mq.distance : mq.distance}px`);
       track.style.setProperty("--dp-mq-dur", `${mq.durationSec}s`);
       line.classList.add("is-marquee");
     }
