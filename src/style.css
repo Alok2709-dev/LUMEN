@@ -462,7 +462,7 @@ body.notch-active .notch-glow {
   -webkit-app-region: no-drag;
 }
 
-.mode-pill {
+.mode-switch-btn {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -478,7 +478,7 @@ body.notch-active .notch-glow {
   transition: all 0.2s ease;
 }
 
-.mode-pill .icon {
+.mode-switch-btn .icon {
   width: 12px;
   height: 12px;
   stroke: currentColor;
@@ -486,12 +486,12 @@ body.notch-active .notch-glow {
   fill: none;
 }
 
-.mode-pill:hover {
+.mode-switch-btn:hover {
   color: #fff;
   background: rgba(255, 255, 255, 0.08);
 }
 
-.mode-pill.active {
+.mode-switch-btn.active {
   background: rgba(var(--primary-rgb), 0.2);
   color: #ffc043;
   box-shadow: inset 0 0 0 1px rgba(var(--primary-rgb), 0.4), 0 0 15px rgba(var(--primary-rgb), 0.2);
