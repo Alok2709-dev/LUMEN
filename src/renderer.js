@@ -1210,7 +1210,7 @@ function applySettings(s) {
     card.classList.toggle("active", card.dataset.mode === (settings.mode || "desktop"));
   });
 
-  document.querySelectorAll(".mode-pill").forEach(pill => {
+  document.querySelectorAll(".mode-switch-btn").forEach(pill => {
     pill.classList.toggle("active", pill.dataset.mode === (settings.mode || "desktop"));
   });
 
@@ -1243,7 +1243,7 @@ function setModeUI(mode) {
   MODES.forEach((m) => document.body.classList.toggle(`mode-${m}`, m === mode));
   document.body.classList.toggle("notch-active", !!settings.notchStyle);
 
-  document.querySelectorAll(".mode-pill").forEach(p => p.classList.toggle("active", p.dataset.mode === mode));
+  document.querySelectorAll(".mode-switch-btn").forEach(p => p.classList.toggle("active", p.dataset.mode === mode));
   document.querySelectorAll(".mode-card").forEach(c => c.classList.toggle("active", c.dataset.mode === mode));
 
   syncConstellationState();
@@ -1309,7 +1309,7 @@ async function loadMonitorList() {
 
 function setupEventListeners() {
   // Mode Switchers
-  document.querySelectorAll(".mode-pill").forEach(btn => {
+  document.querySelectorAll(".mode-switch-btn").forEach(btn => {
     btn.addEventListener("click", () => switchMode(btn.dataset.mode));
   });
 
