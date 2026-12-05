@@ -622,7 +622,7 @@ async function lrclibGet(track, artist, album, durationMs) {
   url.searchParams.set("artist_name", artist);
   if (album) url.searchParams.set("album_name", album);
   if (durationMs) url.searchParams.set("duration", String(Math.round(durationMs / 1000)));
-  const res = await fetch(url.toString(), { headers: LRCLIB_HEADERS });
+  const res = await fetch(url.toString(), { headers: LRCLIB_HEADERS, signal: AbortSignal.timeout(8000) });
   if (!res.ok) return null;
   return res.json();
 }
@@ -633,7 +633,7 @@ async function lrclibSearch(track, artist, durationMs) {
   const url = new URL("https://lrclib.net/api/search");
   url.searchParams.set("track_name", track);
   if (artist) url.searchParams.set("artist_name", artist);
-  const res = await fetch(url.toString(), { headers: LRCLIB_HEADERS });
+  const res = await fetch(url.toString(), { headers: LRCLIB_HEADERS, signal: AbortSignal.timeout(8000) });
   if (!res.ok) return null;
   const list = await res.json();
   if (!Array.isArray(list) || list.length === 0) return null;
@@ -724,6 +724,7 @@ function updateClock() {
 async function pollSpotify(force = false) {
   try {
     const res = await window.lumen.currentSpotify();
+    if (activeMusicService !== "spotify") return; // user switched service while this poll ran
 
     if (!res || !res.connected) {
       updateSpotifyStatusCard(false, res?.error || "Not Connected");
@@ -758,7 +759,7 @@ async function pollSpotify(force = false) {
     const trackKey = `${res.track}|${res.artist}`;
     if (trackKey !== currentTrackKey || force) {
       currentTrackKey = trackKey;
-      await fetchLyrics(res.track, res.artist, res.album, res.durationMs);
+      fetchLyrics(res.track, res.artist, res.album, res.durationMs).catch(() => {});
     }
   } catch (err) {
     console.error("Spotify poll error:", err);
@@ -768,6 +769,7 @@ async function pollSpotify(force = false) {
 async function pollAppleMusic(force = false) {
   try {
     const res = await window.lumen.currentAppleMusic();
+    if (activeMusicService !== "apple-music") return;
 
     const titleEl = $("appleMusicStatusTitle");
     const subEl = $("appleMusicStatusSubtitle");
@@ -804,7 +806,7 @@ async function pollAppleMusic(force = false) {
     const trackKey = `${res.track}|${res.artist}`;
     if (trackKey !== currentTrackKey || force) {
       currentTrackKey = trackKey;
-      await fetchLyrics(res.track, res.artist, res.album, res.durationMs);
+      fetchLyrics(res.track, res.artist, res.album, res.durationMs).catch(() => {});
     }
   } catch (err) {
     console.warn("Apple Music poll warning:", err);
@@ -822,13 +824,27 @@ function updateUniversalStatusCard(connected, title, subtitle) {
   setTextIfChanged("universalStatusSubtitle", subtitle);
 }
 
+// The playing app was closed (or detection failed): after two empty polls in a row (~3s,
+// so the short gap while Windows switches tracks never flashes the demo) go back to demo
+let universalEmptyPolls = 0;
+
+function universalNothingPlaying() {
+  universalEmptyPolls++;
+  if (!demoMode && universalEmptyPolls >= 2) {
+    demoMode = true;
+    currentTrack = null;
+    lyricsRequestToken++;
+  }
+}
+
 async function pollUniversal(force = false) {
   try {
     const res = await window.lumen.currentMedia();
+    if (activeMusicService !== "universal") return; // user switched service while this poll ran
 
     if (!res || !res.connected) {
       updateUniversalStatusCard(false, "System Media · Unavailable", res?.error || "Media detection is not available on this system");
-      if (demoMode) runDemoProgress();
+      universalNothingPlaying();
       return;
     }
 
@@ -836,9 +852,10 @@ async function pollUniversal(force = false) {
       updateUniversalStatusCard(true,
         res.pending ? "System Media · Starting…" : "System Media · Listening",
         res.pending ? "Connecting to your system media controls" : "Play a song in any app — LUMEN will pick it up");
-      if (demoMode) runDemoProgress();
+      if (!res.pending) universalNothingPlaying();
       return;
     }
+    universalEmptyPolls = 0;
 
     const sourceName = res.device || "System Media";
     updateUniversalStatusCard(true, `System Media · ${sourceName} ✓`, `Syncing live: ${res.track}`);
@@ -849,10 +866,16 @@ async function pollUniversal(force = false) {
     totalDurationMs = res.durationMs || 0;
 
     lastSyncTime = Date.now();
-    if (typeof res.progressMs === "number" && Number.isFinite(res.progressMs)) {
+    const trackKey = `${res.track}|${res.artist}`;
+    const trackChanged = trackKey !== currentTrackKey;
+    // Sources without a timeline (some browsers) always report 0 / 0: their position is not
+    // authoritative, so LUMEN keeps its own clock running from the start of the song
+    const hasTimeline = (res.durationMs || 0) > 0 || (res.progressMs || 0) > 0;
+    if (hasTimeline && typeof res.progressMs === "number" && Number.isFinite(res.progressMs)) {
       localProgressMs = Math.max(0, res.progressMs);
+    } else if (trackChanged) {
+      localProgressMs = 0;
     }
-    // Sources without a timeline (some browsers) report no duration: keep the clock running
     if (!totalDurationMs) totalDurationMs = Math.max(localProgressMs + 60000, 240000);
 
     updateNowPlayingUI(res.track, res.artist || sourceName, res.album || "", res.image || "art.svg");
@@ -860,10 +883,9 @@ async function pollUniversal(force = false) {
     setTextIfChanged("sourceStatusText", isPlaying ? `NOW PLAYING · ${label}` : `PAUSED · ${label}`);
     updatePlayPauseIcons(isPlaying);
 
-    const trackKey = `${res.track}|${res.artist}`;
-    if (trackKey !== currentTrackKey || force) {
+    if (trackChanged || force) {
       currentTrackKey = trackKey;
-      await fetchLyrics(res.track, res.artist || "", res.album || "", res.durationMs || 0);
+      fetchLyrics(res.track, res.artist || "", res.album || "", res.durationMs || 0).catch(() => {});
     }
   } catch (err) {
     console.warn("System media poll warning:", err);
@@ -1661,11 +1683,17 @@ function setupEventListeners() {
   $("hudPrev").onclick = prevTrack;
 
   $("ctlShuffle").onclick = async () => {
-    if (!demoMode && settings.connected) {
+    if (activeMusicService !== "spotify" && !demoMode) {
+      toast("Shuffle isn't available for this source — use the player app");
+    } else if (!demoMode && settings.connected) {
       const nextShuffle = !currentTrack?.shuffleState;
-      await window.lumen.shuffleSpotify(nextShuffle);
-      $("ctlShuffle").classList.toggle("active", nextShuffle);
-      toast(`Shuffle ${nextShuffle ? "On" : "Off"}`);
+      try {
+        await window.lumen.shuffleSpotify(nextShuffle);
+        $("ctlShuffle").classList.toggle("active", nextShuffle);
+        toast(`Shuffle ${nextShuffle ? "On" : "Off"}`);
+      } catch (err) {
+        toast("Spotify couldn't change shuffle (is a device active?)");
+      }
     } else {
       $("ctlShuffle").classList.toggle("active");
       toast("Shuffle toggled");
@@ -1673,11 +1701,17 @@ function setupEventListeners() {
   };
 
   $("ctlRepeat").onclick = async () => {
-    if (!demoMode && settings.connected) {
+    if (activeMusicService !== "spotify" && !demoMode) {
+      toast("Repeat isn't available for this source — use the player app");
+    } else if (!demoMode && settings.connected) {
       const nextRepeat = currentTrack?.repeatState === "off" ? "context" : "off";
-      await window.lumen.repeatSpotify(nextRepeat);
-      $("ctlRepeat").classList.toggle("active", nextRepeat !== "off");
-      toast(`Repeat ${nextRepeat !== "off" ? "On" : "Off"}`);
+      try {
+        await window.lumen.repeatSpotify(nextRepeat);
+        $("ctlRepeat").classList.toggle("active", nextRepeat !== "off");
+        toast(`Repeat ${nextRepeat !== "off" ? "On" : "Off"}`);
+      } catch (err) {
+        toast("Spotify couldn't change repeat (is a device active?)");
+      }
     } else {
       $("ctlRepeat").classList.toggle("active");
       toast("Repeat toggled");
@@ -2015,7 +2049,8 @@ function startTrialCountdown() {
       clearInterval(trialTimerInterval);
       return;
     }
-    trialRemainingMs = Math.max(0, trialEndsAt - Date.now());
+    // Never goes up (a clock rolled back can't extend it) and never lags behind sleep
+    trialRemainingMs = Math.max(0, Math.min(trialRemainingMs - 1000, trialEndsAt - Date.now()));
     updateTrialDisplay();
     if (trialRemainingMs <= 0) {
       clearInterval(trialTimerInterval);
