@@ -109,9 +109,12 @@ const POWERSHELL_SCRIPT = String.raw`# LUMEN by Alok Shukla - Universal System M
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-# UTF-8 WITHOUT a BOM so Hindi / Japanese / emoji titles reach Node intact.
+# UTF-8 WITHOUT a BOM so Hindi / Japanese / emoji titles reach Node intact. JSON goes through
+# a dedicated writer on the raw stdout handle, so it never depends on the console code page.
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding $false
-[Console]::OutputEncoding = $script:Utf8NoBom
+try { [Console]::OutputEncoding = $script:Utf8NoBom } catch { }
+$script:Stdout = [System.IO.StreamWriter]::new([Console]::OpenStandardOutput(), $script:Utf8NoBom)
+$script:Stdout.AutoFlush = $true
 
 $script:PollIntervalMs = 1000
 $script:CommandSettleMs = 250
@@ -126,8 +129,8 @@ $script:ThumbAttempts = 0
 $script:ThumbBytes = -1
 
 function Write-LumenLine([string]$Json) {
-  [Console]::Out.WriteLine($Json)
-  [Console]::Out.Flush()
+  $script:Stdout.WriteLine($Json)
+  $script:Stdout.Flush()
 }
 
 function Write-LumenObject($Data) {
@@ -595,6 +598,8 @@ const win = {
   thumbDataUrl: "",
   lastError: "",
   fatalError: "",
+  childHadState: false, // the current helper has produced at least one state line
+  crashLooping: false, // the previous helper died before producing any state
   backoffMs: BACKOFF_MIN_MS,
   nextSpawnAt: 0,
   restartTimer: null,
@@ -768,7 +773,6 @@ function noteHelperFailure(message, uptimeMs) {
       else if (!win.child) stopHousekeeping();
     }, delay)
   );
-  startHousekeeping();
   return delay;
 }
 
@@ -777,6 +781,7 @@ function handleChildGone(child, info) {
   child.__lumenGone = true;
   if (win.child !== child) return; // intentional shutdown already detached it
   const uptime = Date.now() - win.spawnedAt;
+  win.crashLooping = !win.childHadState;
   win.child = null;
   win.latest = null;
   win.stdoutRest = "";
@@ -838,6 +843,8 @@ function handleHelperLine(line) {
     win.latestAt = now;
     win.lastError = "";
     win.fatalError = "";
+    win.childHadState = true;
+    win.crashLooping = false;
   } else if (message.type === "ack") {
     const settle = win.acks.get(toInt(message.seq));
     if (settle) settle(message.ok === true);
@@ -885,8 +892,10 @@ function spawnWindowsHelper() {
   win.stderrTail = "";
   win.latest = null;
   win.seq = 0;
-  win.lastError = "";
+  win.childHadState = false;
   win.fatalError = "";
+  // While crash-looping keep showing the last error instead of flipping back to "pending".
+  if (!win.crashLooping) win.lastError = "";
 
   if (child.stdout) {
     if (typeof child.stdout.setEncoding === "function") child.stdout.setEncoding("utf8");
@@ -915,7 +924,7 @@ function snapshotWindows(now) {
     return mapWindowsState(win.latest, { now, image, wasPlaying: win.wasPlaying });
   }
   if (win.child) {
-    if (win.lastError && now - win.spawnedAt > BOOT_GRACE_MS) return failure(win.lastError);
+    if (win.lastError && (win.crashLooping || now - win.spawnedAt > BOOT_GRACE_MS)) return failure(win.lastError);
     return { connected: true, service: SERVICE, playing: false, pending: true };
   }
   return failure(win.lastError || "The Windows media helper is restarting.");
@@ -1283,6 +1292,7 @@ function stop() {
   win.nextSpawnAt = 0;
   win.lastError = "";
   win.fatalError = "";
+  win.crashLooping = false;
   for (const child of mac.children) {
     try {
       child.kill();
@@ -1379,6 +1389,7 @@ const _internals = {
       stderrTail: "",
       latestAt: 0,
       wasPlaying: false,
+      childHadState: false,
       thumbKey: "",
       thumbDataUrl: "",
       seq: 0,

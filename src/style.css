@@ -2348,3 +2348,73 @@ input:checked + .slider-switch:before {
   color: #665f58;
   line-height: 1.4;
 }
+
+/* ==========================================================================
+   VINYL SPIN — big album artwork (record visuals come from pill.css .lumen-vinyl)
+   ========================================================================== */
+.artwork-frame.lumen-vinyl {
+  --vinyl-speed: 3.2s;
+}
+
+.artwork-frame.lumen-vinyl .album-artwork {
+  border-radius: 50%;
+  border-color: rgba(255, 255, 255, 0.06);
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.65),
+    0 0 0 3px rgba(8, 8, 10, 0.9),
+    0 0 28px rgba(var(--primary-rgb), 0.28);
+}
+
+/* ==========================================================================
+   TITLEBAR — keep everything on one line down to the 800px minimum width
+   (4 mode buttons since LUMEN 4.0). Narrow windows show icons only, plus the
+   label of the active mode.
+   ========================================================================== */
+.brand-author,
+.trial-pill,
+.mode-switch-btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 1060px) {
+  .window-titlebar {
+    padding: 0 16px;
+  }
+
+  .mode-switch-btn {
+    gap: 0;
+    padding: 7px 10px;
+  }
+
+  .mode-switch-btn .mode-label {
+    display: none;
+  }
+
+  .mode-switch-btn.active {
+    gap: 7px;
+    padding: 7px 12px;
+  }
+
+  .mode-switch-btn.active .mode-label {
+    display: inline;
+  }
+}
+
+/* LUMEN 4.0 settings fixes: padded Chameleon card (beats the later .toggle-row rule)
+   and three music services sharing one row */
+.toggle-row.chameleon-row {
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(var(--primary-rgb), 0.25);
+}
+
+.service-switcher-row {
+  gap: 8px;
+}
+
+.service-choice-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 10px 8px;
+  gap: 6px;
+  letter-spacing: 0.4px;
+}

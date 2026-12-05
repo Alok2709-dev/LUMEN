@@ -1163,8 +1163,10 @@ const artworkCache = new Map(); // url -> data URL (small LRU)
 const ARTWORK_MAX_BYTES = 4 * 1024 * 1024;
 
 ipcMain.handle("art:fetch", async (_e, url) => {
-  if (typeof url !== "string" || url.length > 2048) return null;
-  if (url.startsWith("data:image/")) return url;
+  if (typeof url !== "string") return null;
+  // Windows SMTC thumbnails are already data: URLs (often far longer than 2 KB)
+  if (url.startsWith("data:image/")) return url.length <= ARTWORK_MAX_BYTES * 1.4 ? url : null;
+  if (url.length > 2048) return null;
   let parsed;
   try {
     parsed = new URL(url);

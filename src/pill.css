@@ -1,0 +1,941 @@
+/* ==========================================================================
+   LUMEN by Alok Shukla — Dynamic Pill (v4.0)
+   Dynamic-Island-style compact mode around the MacBook notch / top-center on
+   Windows, plus the reusable ".lumen-vinyl" spinning-record artwork look.
+
+   Sections:
+     1. Pill-mode app shell (hide everything except the pill)
+     2. Dynamic Pill shape, glow & rim
+     3. Shared morphing elements (art, EQ)
+     4. Lyric slots (crossfade + marquee)
+     5. Expanded content (info, controls)
+     6. Notch variant
+     7. Reusable vinyl artwork (.lumen-vinyl)
+     8. Keyframes & reduced motion
+   ========================================================================== */
+
+/* ==========================================================================
+   1. PILL-MODE APP SHELL
+   ========================================================================== */
+
+/* <body> carries "mode-pill", which is also the class of the titlebar mode
+   buttons in style.css (.mode-pill / .mode-pill:hover). Neutralize those
+   button styles on <body> itself (flex, padding, 9px font, hover tint). */
+body.mode-pill,
+body.mode-pill:hover {
+  display: block;
+  gap: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #f7f3ed;
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: normal;
+  cursor: default;
+  transition: none;
+}
+
+body.mode-pill .app-container {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  overflow: visible;
+}
+
+/* Only the pill (and a small toast under it) exists in this mode */
+body.mode-pill .window-titlebar,
+body.mode-pill .experience-stage,
+body.mode-pill .screen-perimeter-glow,
+body.mode-pill .everywhere-hud,
+body.mode-pill .ambient-clock-bar,
+body.mode-pill .settings-drawer,
+body.mode-pill .constellation-canvas,
+body.mode-pill #constellationCanvas {
+  display: none !important;
+}
+
+/* The pill only ever renders in pill mode */
+body:not(.mode-pill) .dynamic-pill {
+  display: none !important;
+}
+
+/* App toast restyled as a small chip just under the pill.
+   --dp-toast-top is written on the app container by pill.js. */
+body.mode-pill .toast-pill {
+  top: min(var(--dp-toast-top, 54px), calc(100vh - 26px));
+  bottom: auto;
+  max-width: 400px;
+  padding: 5px 14px;
+  border-radius: 14px;
+  font-size: 9.5px;
+  letter-spacing: 0.8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: rgba(12, 11, 14, 0.94);
+  transform: translate(-50%, -6px) scale(0.96);
+  transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), top 0.45s cubic-bezier(0.32, 0.72, 0, 1);
+  z-index: 60;
+}
+
+body.mode-pill .toast-pill.show {
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* ==========================================================================
+   2. DYNAMIC PILL — SHAPE, GLOW & RIM
+   ========================================================================== */
+
+.dynamic-pill {
+  /* Theme hooks (app vars with LUMEN amber fallbacks) */
+  --dp-p: var(--primary-rgb, 255, 138, 32);
+  --dp-s: var(--secondary-rgb, 255, 59, 0);
+  --dp-spring: cubic-bezier(0.3, 1.32, 0.5, 1);
+  --dp-smooth: cubic-bezier(0.32, 0.72, 0, 1);
+  --dp-grow: 0.56s;
+  --dp-shrink: 0.42s;
+
+  position: absolute;
+  top: var(--dp-top, 8px);
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: var(--dp-cw, 328px);
+  height: var(--dp-ch, 36px);
+  border-radius: var(--dp-rc, 18px);
+  z-index: 50;
+  contain: layout style;
+  outline: none;
+  color: #f4efe9;
+  font-family: var(--font-body, "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  -webkit-app-region: no-drag;
+  -webkit-font-smoothing: antialiased;
+  transform-origin: 50% 0;
+  will-change: width, height;
+  transition:
+    width var(--dp-shrink) var(--dp-smooth),
+    height var(--dp-shrink) var(--dp-smooth),
+    border-radius var(--dp-shrink) var(--dp-smooth),
+    top 0.3s var(--dp-smooth);
+  animation: dp-enter 0.6s var(--dp-spring) both;
+}
+
+.dynamic-pill.is-hidden {
+  display: none;
+}
+
+.dynamic-pill.is-expanded {
+  width: var(--dp-ew, 440px);
+  height: var(--dp-eh, 162px);
+  border-radius: var(--dp-re, 30px);
+  transition:
+    width var(--dp-grow) var(--dp-spring),
+    height var(--dp-grow) var(--dp-spring),
+    border-radius 0.46s var(--dp-smooth),
+    top 0.3s var(--dp-smooth);
+}
+
+/* Colored rim glow that breathes with the bass (--audio-bass-boost ~0.7..2.5) */
+.dp-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    0 0 14px 1px rgba(var(--dp-p), 0.55),
+    0 0 30px 3px rgba(var(--dp-s), 0.26);
+  opacity: clamp(0.16, calc((var(--audio-bass-boost, 1) - 0.55) * 0.42), 0.82);
+  transition: opacity 0.12s linear;
+  will-change: opacity;
+}
+
+.dynamic-pill.is-paused .dp-glow {
+  opacity: 0.14;
+}
+
+/* Black glass capsule */
+.dp-shell {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 160% at 50% -30%, rgba(255, 255, 255, 0.08), transparent 55%),
+    linear-gradient(180deg, rgba(19, 18, 22, 0.975) 0%, rgba(6, 6, 8, 0.985) 100%);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 10px 28px rgba(0, 0, 0, 0.55),
+    0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+/* Hairline gradient rim (primary -> glass -> secondary) */
+.dp-shell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(115deg,
+    rgba(var(--dp-p), 0.8) 0%,
+    rgba(255, 255, 255, 0.12) 32%,
+    rgba(255, 255, 255, 0.05) 64%,
+    rgba(var(--dp-s), 0.65) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0.7;
+  transition: opacity 0.3s ease;
+}
+
+.dynamic-pill.is-hovering .dp-shell::after,
+.dynamic-pill.is-expanded .dp-shell::after {
+  opacity: 1;
+}
+
+/* Fixed 440px coordinate space centered in the pill: the shape grows around it */
+.dp-stage {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--dp-ew, 440px);
+  height: var(--dp-eh, 162px);
+  margin-left: calc(var(--dp-ew, 440px) / -2);
+}
+
+/* Soft theme tint that blooms in behind the expanded content */
+.dp-tint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(46% 70% at 12% calc(var(--dp-ct, 18px) + 36px), rgba(var(--dp-p), 0.2), transparent 70%),
+    radial-gradient(40% 70% at 96% 100%, rgba(var(--dp-s), 0.12), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.dynamic-pill.is-expanded .dp-tint {
+  opacity: 1;
+  transition: opacity 0.5s ease 0.08s;
+}
+
+/* ==========================================================================
+   3. SHARED MORPHING ELEMENTS (GPU transforms only)
+   ========================================================================== */
+
+/* Album art: laid out at the expanded size and scaled down when collapsed */
+.dp-art {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  width: 72px;
+  height: 72px;
+  transform-origin: 0 0;
+  transform: translate3d(var(--dp-art-cx, 61px), var(--dp-art-cy, 5px), 0) scale(var(--dp-art-cs, 0.3611));
+  transition: transform var(--dp-shrink) var(--dp-smooth);
+  will-change: transform;
+  pointer-events: none;
+}
+
+.dynamic-pill.is-expanded .dp-art {
+  transform: translate3d(var(--dp-art-ex, 18px), var(--dp-art-ey, 18px), 0) scale(1);
+  transition: transform var(--dp-grow) var(--dp-spring);
+}
+
+.dp-disc {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 15px;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 6px 18px rgba(0, 0, 0, 0.55),
+    0 0 20px rgba(var(--dp-p), 0.28);
+  transition: transform 0.14s linear, border-radius 0.3s ease;
+}
+
+.dp-art-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  background: #121014;
+}
+
+/* Rounded-square thumbnail: subtle bass pulse (vinyl look spins instead) */
+.dynamic-pill.is-playing .dp-disc:not(.lumen-vinyl) {
+  transform: scale(clamp(1, calc(0.968 + 0.032 * var(--audio-bass-boost, 1)), 1.055));
+}
+
+/* Mini vinyl: 33⅓ rpm, circular shadow */
+.dp-disc.lumen-vinyl {
+  --vinyl-speed: 1.8s;
+  --vinyl-label: 40%;
+  --vinyl-body: rgba(14, 13, 16, 0.66);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 6px 18px rgba(0, 0, 0, 0.6),
+    0 0 18px rgba(var(--dp-p), 0.22);
+}
+
+/* Live equalizer: bars are scaled by pill.js frame() with transform: scaleY only */
+.dp-eq {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  width: 23px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transform-origin: 50% 50%;
+  transform: translate3d(var(--dp-eq-cx, 346px), var(--dp-eq-cy, 10px), 0) scale(var(--dp-eq-cs, 1));
+  transition: transform var(--dp-shrink) var(--dp-smooth);
+  will-change: transform;
+  pointer-events: none;
+}
+
+.dynamic-pill.is-expanded .dp-eq {
+  transform: translate3d(var(--dp-eq-ex, 397px), var(--dp-eq-ey, 21px), 0) scale(var(--dp-eq-es, 1));
+  transition: transform var(--dp-grow) var(--dp-spring);
+}
+
+.dp-bar {
+  display: block;
+  flex: none;
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #fff3e0 0%, var(--primary-color, #ff8a20) 38%, var(--secondary-color, #ff3b00) 100%);
+  box-shadow: 0 0 6px rgba(var(--dp-p), 0.6);
+  transform: scaleY(0.18);
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+/* ==========================================================================
+   4. LYRIC SLOTS (crossfade old -> new, ping-pong marquee when too long)
+   ========================================================================== */
+
+.dp-lyric {
+  position: absolute;
+  overflow: hidden;
+}
+
+.dp-lyric-compact {
+  left: var(--dp-lc-x, 88px);
+  top: var(--dp-lc-y, 0px);
+  width: var(--dp-lc-w, 256px);
+  height: var(--dp-lc-h, 36px);
+  z-index: 2;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  color: #f7f2ec;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition: opacity 0.26s ease 0.14s, transform 0.4s var(--dp-smooth) 0.08s, filter 0.3s ease 0.1s;
+}
+
+.dynamic-pill.is-expanded .dp-lyric-compact {
+  opacity: 0;
+  transform: translate3d(0, -3px, 0) scale(0.97);
+  filter: blur(3px);
+  transition: opacity 0.14s ease, transform 0.2s ease, filter 0.14s ease;
+}
+
+.dp-lyric-compact .dp-txt {
+  text-shadow: 0 0 12px rgba(var(--dp-p), 0.35);
+}
+
+.dp-line {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 10px;
+  white-space: nowrap;
+  animation: dp-line-in 0.46s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.dp-line.no-anim {
+  animation: none;
+}
+
+.dp-line.is-out {
+  animation: dp-line-out 0.32s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.dp-line.is-center {
+  justify-content: center;
+}
+
+/* Long line: fade both 10px gutters and glide the text with translate3d */
+.dp-line.is-marquee {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
+}
+
+.dp-track {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.dp-line.is-marquee .dp-track {
+  animation: dp-marquee var(--dp-mq-dur, 6s) ease-in-out 0.55s infinite alternate both;
+  will-change: transform;
+}
+
+/* Save GPU work for the slot that is currently faded out */
+.dynamic-pill.is-expanded .dp-lyric-compact .dp-track,
+.dynamic-pill:not(.is-expanded) .dp-lyric-full .dp-track {
+  animation-play-state: paused;
+}
+
+.dp-txt {
+  display: inline-block;
+}
+
+.dp-note {
+  display: inline-block;
+  color: var(--primary-color, #ff8a20);
+  text-shadow: 0 0 8px rgba(var(--dp-p), 0.7);
+}
+
+.dp-line.is-placeholder .dp-txt {
+  color: rgba(244, 239, 233, 0.58);
+  text-shadow: none;
+}
+
+/* ==========================================================================
+   5. EXPANDED CONTENT
+   ========================================================================== */
+
+.dp-xonly {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate3d(0, 6px, 0) scale(0.98);
+  filter: blur(4px);
+  transition:
+    opacity 0.14s ease,
+    transform 0.2s ease,
+    filter 0.14s ease,
+    visibility 0s linear 0.2s;
+}
+
+.dynamic-pill.is-expanded .dp-xonly {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0);
+  filter: none;
+  transition:
+    opacity 0.34s ease 0.12s,
+    transform 0.5s var(--dp-spring) 0.08s,
+    filter 0.3s ease 0.12s,
+    visibility 0s linear 0s;
+}
+
+.dynamic-pill.is-expanded .dp-controls {
+  transition-delay: 0.18s, 0.14s, 0.18s, 0s;
+}
+
+.dp-info {
+  position: absolute;
+  z-index: 2;
+  left: var(--dp-info-x, 106px);
+  top: var(--dp-info-y, 18px);
+  width: var(--dp-info-w, 316px);
+  height: 72px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.dp-kicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 13px;
+  padding-right: var(--dp-info-pr, 0px);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  color: rgba(var(--dp-p), 0.95);
+  color: color-mix(in srgb, var(--primary-color, #ff8a20) 78%, #fff);
+  white-space: nowrap;
+}
+
+.dp-live {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--primary-color, #ff8a20);
+  box-shadow: 0 0 8px var(--primary-color, #ff8a20);
+  animation: dp-live 1.8s ease-in-out infinite;
+}
+
+.dynamic-pill.is-paused .dp-live {
+  animation: none;
+  opacity: 0.5;
+  box-shadow: none;
+}
+
+.dp-title {
+  margin-top: 3px;
+  padding-right: var(--dp-info-pr, 0px);
+  font-family: var(--font-display, "Syne", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 20px;
+  letter-spacing: -0.2px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dp-artist {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: #a99f96;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Full-width lyric line under the artist (gutters hang outside the column) */
+.dp-lyric-full {
+  position: relative;
+  flex: none;
+  height: 21px;
+  margin: 2px -10px 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: #ffe8cf;
+  color: color-mix(in srgb, var(--primary-color, #ff8a20) 30%, #fff);
+}
+
+.dp-lyric-full .dp-txt {
+  text-shadow: 0 0 14px rgba(var(--dp-p), 0.5);
+}
+
+/* Controls row: [sync offset] [prev / play / next] [exit] */
+.dp-controls {
+  position: absolute;
+  z-index: 4;
+  left: 18px;
+  right: 18px;
+  top: var(--dp-ctl-y, 104px);
+  height: 40px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+
+.dp-btn {
+  -webkit-appearance: none;
+  appearance: none;
+  border: none;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  color: #ece5dd;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+  -webkit-app-region: no-drag;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s var(--dp-spring), box-shadow 0.18s ease;
+}
+
+.dp-btn:focus-visible {
+  box-shadow: 0 0 0 2px rgba(var(--dp-p), 0.85);
+}
+
+.dp-btn:active {
+  transform: scale(0.9);
+}
+
+.dp-round {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dp-round:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.dp-ico {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.dp-ico-fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+.dp-ico-stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dp-transport {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dp-play {
+  width: 40px;
+  height: 40px;
+  color: #140c06;
+  background: linear-gradient(135deg, var(--primary-color, #ff8a20) 0%, var(--secondary-color, #ff3b00) 100%);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.18) inset,
+    0 4px 16px rgba(var(--dp-p), 0.45);
+}
+
+.dp-play:hover {
+  color: #000;
+  background: linear-gradient(135deg, var(--primary-color, #ff8a20) 0%, var(--secondary-color, #ff3b00) 100%);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.3) inset,
+    0 4px 22px rgba(var(--dp-p), 0.7);
+}
+
+.dp-play .dp-ico {
+  width: 18px;
+  height: 18px;
+}
+
+.dp-play .dp-ico-pause,
+.dynamic-pill.is-playing .dp-play .dp-ico-play {
+  display: none;
+}
+
+.dynamic-pill.is-playing .dp-play .dp-ico-pause {
+  display: block;
+}
+
+/* Lyric sync offset segmented capsule */
+.dp-sync {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 2px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.dp-sync-btn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 12px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: #c9c0b7;
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-sync-btn:hover {
+  background: rgba(var(--dp-p), 0.2);
+  color: #fff;
+}
+
+.dp-sync-val {
+  min-width: 42px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: #8f877f;
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-sync-val.is-shifted {
+  color: var(--primary-color, #ff8a20);
+  text-shadow: 0 0 8px rgba(var(--dp-p), 0.5);
+}
+
+.dp-exit {
+  justify-self: end;
+  width: 30px;
+  height: 30px;
+  color: #a39a91;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+
+.dp-exit .dp-ico {
+  width: 14px;
+  height: 14px;
+}
+
+.dp-exit:hover {
+  background: rgba(var(--dp-p), 0.2);
+  color: #fff;
+}
+
+/* ==========================================================================
+   6. NOTCH VARIANT (MacBook): pure black, flush with the screen top
+   ========================================================================== */
+
+.dynamic-pill.has-notch {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.dynamic-pill.has-notch .dp-shell {
+  background: #000;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* No rim along the screen edge: border only on the sides and bottom */
+.dynamic-pill.has-notch .dp-shell::after {
+  padding-top: 0;
+  background: linear-gradient(180deg,
+    rgba(var(--dp-p), 0) 0%,
+    rgba(var(--dp-p), 0.45) 55%,
+    rgba(var(--dp-s), 0.7) 100%);
+}
+
+/* Keep the menu-bar row pure black so it merges with the physical notch */
+.dynamic-pill.has-notch .dp-tint {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent var(--dp-ct, 43px), #000 calc(var(--dp-ct, 43px) + 28px));
+  mask-image: linear-gradient(180deg, transparent 0, transparent var(--dp-ct, 43px), #000 calc(var(--dp-ct, 43px) + 28px));
+}
+
+.dynamic-pill.has-notch .dp-glow {
+  box-shadow:
+    0 6px 16px 0 rgba(var(--dp-p), 0.5),
+    0 10px 32px 2px rgba(var(--dp-s), 0.24);
+}
+
+/* Concave "ears" where the black shape meets the top edge of the screen */
+.dynamic-pill.has-notch::before,
+.dynamic-pill.has-notch::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+
+.dynamic-pill.has-notch::before {
+  left: -12px;
+  background: radial-gradient(circle at 0 100%, transparent 11.5px, #000 12px);
+}
+
+.dynamic-pill.has-notch::after {
+  right: -12px;
+  background: radial-gradient(circle at 100% 100%, transparent 11.5px, #000 12px);
+}
+
+/* ==========================================================================
+   7. REUSABLE VINYL ARTWORK (.lumen-vinyl)
+   Markup: <div class="lumen-vinyl [paused]"> <img ...> </div>
+   The <img> (direct child) spins; grooves, sheen and the center hole are
+   static overlays, so the light stays put while the record turns.
+   Override speed with --vinyl-speed (default 1.8s ≈ 33⅓ rpm).
+   ========================================================================== */
+
+.lumen-vinyl {
+  --vinyl-speed: 1.8s;
+  --vinyl-label: 35%;                      /* radius of the artwork "label" */
+  --vinyl-body: rgba(12, 12, 14, 0.74);    /* groove tint over the artwork */
+  position: relative;
+  border-radius: 50%;
+  isolation: isolate;
+}
+
+.lumen-vinyl > img {
+  border-radius: 50% !important;
+  animation: lumen-vinyl-spin var(--vinyl-speed) linear infinite;
+  will-change: transform;
+}
+
+.lumen-vinyl.paused > img {
+  animation-play-state: paused;
+}
+
+.lumen-vinyl::before,
+.lumen-vinyl::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* Grooved black vinyl body around the center label */
+.lumen-vinyl::before {
+  z-index: 2;
+  background:
+    repeating-radial-gradient(circle closest-side at 50% 50%,
+      rgba(255, 255, 255, 0.05) 0 0.8%,
+      rgba(0, 0, 0, 0.5) 1.6% 2.4%,
+      rgba(0, 0, 0, 0.14) 3.2% 4.2%),
+    radial-gradient(circle closest-side,
+      var(--vinyl-body) 0 90%,
+      rgba(3, 3, 4, 0.95) 98% 100%);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 var(--vinyl-label), #000 calc(var(--vinyl-label) + 1%));
+  mask-image: radial-gradient(circle closest-side, transparent 0 var(--vinyl-label), #000 calc(var(--vinyl-label) + 1%));
+}
+
+/* Center hole, label edge, outer rim highlight and glossy sheen */
+.lumen-vinyl::after {
+  z-index: 3;
+  background:
+    radial-gradient(circle closest-side,
+      #060607 0 6%,
+      rgba(255, 255, 255, 0.32) 6.8% 8%,
+      rgba(0, 0, 0, 0.28) 9% 10.5%,
+      transparent 11.5%),
+    radial-gradient(circle closest-side,
+      transparent 0 calc(var(--vinyl-label) - 0.6%),
+      rgba(0, 0, 0, 0.6) var(--vinyl-label) calc(var(--vinyl-label) + 1.6%),
+      rgba(255, 255, 255, 0.07) calc(var(--vinyl-label) + 2.2%),
+      transparent calc(var(--vinyl-label) + 3.4%) 95%,
+      rgba(255, 255, 255, 0.14) 96.6%,
+      transparent 98.6%),
+    conic-gradient(from 20deg,
+      transparent 0deg,
+      rgba(255, 255, 255, 0.15) 24deg,
+      transparent 52deg,
+      transparent 180deg,
+      rgba(255, 255, 255, 0.11) 204deg,
+      transparent 232deg),
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.14), transparent 46%);
+}
+
+/* ==========================================================================
+   8. KEYFRAMES & REDUCED MOTION
+   ========================================================================== */
+
+@keyframes dp-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes dp-line-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 60%, 0);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+}
+
+@keyframes dp-line-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -60%, 0);
+    filter: blur(4px);
+  }
+}
+
+/* Ping-pong: hold 18% at each end. Keep in sync with MARQUEE_HOLD_FRACTION in pill.js */
+@keyframes dp-marquee {
+  0%, 18% {
+    transform: translate3d(0, 0, 0);
+  }
+  82%, 100% {
+    transform: translate3d(var(--dp-mq-dist, 0px), 0, 0);
+  }
+}
+
+@keyframes dp-live {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.7); opacity: 0.45; }
+}
+
+@keyframes lumen-vinyl-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dynamic-pill,
+  .dynamic-pill.is-expanded,
+  .dp-art,
+  .dp-eq,
+  .dp-xonly,
+  .dp-lyric-compact {
+    transition-duration: 0.01s !important;
+    transition-delay: 0s !important;
+  }
+
+  .dynamic-pill,
+  .dp-line,
+  .dp-line.is-out,
+  .dp-line.is-marquee .dp-track,
+  .dp-live,
+  .lumen-vinyl > img {
+    animation: none !important;
+  }
+
+  /* No marquee: clip long lines with an ellipsis instead */
+  .dp-line.is-marquee .dp-track {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .dp-line.is-marquee .dp-txt {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
