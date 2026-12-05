@@ -1,7 +1,7 @@
 {
   "name": "lumen-desktop",
-  "version": "3.1.1",
-  "description": "LUMEN 3.1.1 — Ambient Music Experience with Apple Music & Spotify Integration, 3D Kinetic Lyrics & Notch Support",
+  "version": "4.0.0",
+  "description": "LUMEN 4.0 by Alok Shukla — Cosmic Constellation & 120 FPS ProMotion Edition: Constellation lyrics, Chameleon album-art glow, Dynamic Pill, Universal System Media, Spotify & Apple Music",
   "main": "main.js",
   "license": "MIT",
   "author": "Alok Shukla <alokshukla2309@gmail.com>",
@@ -38,6 +38,7 @@
     ],
     "files": [
       "main.js",
+      "media-bridge.js",
       "preload.js",
       "src/**/*",
       "package.json"

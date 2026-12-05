@@ -1,8 +1,20 @@
-# LUMEN 3.0 — Premium Windows Ambient Music Experience
+# LUMEN 4.0 by Alok Shukla — "Cosmic Constellation & 120 FPS ProMotion" Edition
 
-> A cinematic desktop music companion for Windows 10/11 featuring **Reel 3D Kinetic Lyrics**, **Music-Reactive Screen Perimeter Glow**, **Transparent Fullscreen Overlay (Everywhere Mode)**, and seamless **Spotify Playback Integration**.
+> A cinematic desktop music companion for Windows 10/11 and macOS featuring **Reel 3D Kinetic Lyrics**, the new **Cosmic Constellation** lyrics theme, **Chameleon album-art glow**, a **Dynamic Pill** around the MacBook notch, **Music-Reactive Screen Perimeter Glow**, **Transparent Fullscreen Overlay (Everywhere Mode)**, and **Spotify, Apple Music & zero-setup System Media** playback sync.
 
-Inspired by aesthetic Instagram Reels, LUMEN transforms your entire Windows display into an immersive ambient music sanctuary.
+Inspired by aesthetic Instagram Reels, LUMEN transforms your entire display into an immersive ambient music sanctuary.
+
+---
+
+## 🆕 What's New in 4.0
+
+- 🌌 **Constellation Lyrics Style** (Settings ➔ Lyrics): luminous floating cosmic typography over a GPU-accelerated starfield. Stars drift, twinkle with the bass, burst gently on the beat, and draw constellation lines to the word being sung.
+- 🚀 **True 120 FPS ProMotion Engine**: the animation loop is now frame-rate independent (`performance.now()` delta time), so 60/120/144/240Hz displays all run at their native refresh rate without speeding up lyrics. The lyric DOM is only rebuilt when the line or active word changes; the seek bar, glow, starfield and pill EQ run on GPU transforms/canvas. Settings ➔ System ➔ **Refresh Rate / Performance** offers *Auto / ProMotion 120+ FPS* or *60 FPS Battery Saver* (GPU flags apply on the next launch).
+- 🦎 **Chameleon Mode** (Settings ➔ Lighting ➔ *Auto-Match Album Art*): samples the current artwork's two most vibrant colors and smoothly morphs the edge glow, radial aura, constellation stars and lyric accents on every song change.
+- 🎧 **Zero-Setup Universal System Media** (Settings ➔ Music Service ➔ *System Media*): no Spotify Client ID needed. On Windows, LUMEN reads the system media controls (SMTC) through a small background PowerShell/WinRT helper, covering Spotify, Apple Music, YouTube Music, Chrome, Edge and more. On macOS it follows Spotify and Music.app automatically.
+- 💊 **Dynamic Pill Mode** (`Ctrl + Alt + P`): a compact island that hugs the MacBook notch (top-center on Windows) with spinning mini art, live EQ bars and a scrolling lyric line. Hover to expand for playback controls and sync offset.
+- 💿 **Vinyl Spin** artwork toggle and **Lyrics Sync Offset** (−0.5s / +0.5s) in the player, in Settings ➔ Lyrics, and with the `[` / `]` keys.
+- 🎨 Three new theme presets: *Nebula Drift*, *Stardust Ice* and *Midnight Rose*.
 
 ---
 
@@ -12,13 +24,14 @@ Inspired by aesthetic Instagram Reels, LUMEN transforms your entire Windows disp
   - Golden dynamic typography with stacked 3D dimensional extrusion shadows.
   - Hierarchical word styling (italic golden accents, bold hero words, pill badge words).
   - Genuine LRCLIB synchronized LRC timestamp matching with sub-second active word interpolation.
-  - Three distinct visual styles: *Instagram Reel 3D*, *Cinematic Flow*, and *Minimalist Gold*.
+  - Four distinct visual styles: *Instagram Reel 3D*, *Cinematic Flow*, *Minimalist Gold* and *Constellation*.
 - 💡 **Music-Reactive Screen Perimeter Glow**:
   - Real-time system audio analysis via Web Audio API loopback FFT.
   - Bass and kick drum transient detection for dynamic border pulsing.
   - Dual-color gradient neon rim with customizable thickness, glow intensity, blur radius, and corner curve.
   - Smooth procedural harmonic fallback when audio capture is silent or inactive.
-- 🪟 **Three Seamless Display Modes**:
+- 🪟 **Four Seamless Display Modes**:
+  - **DYNAMIC PILL** (new in 4.0): compact notch / top-center mini player (`Ctrl + Alt + P`).
   - **DESKTOP MODE**: Standalone music companion with draggable glassmorphic interface, album artwork hero, seek slider, and quick ambient controls.
   - **EVERYWHERE MODE**: Full-screen transparent overlay with floating kinetic lyrics and glowing edge borders. Comes with **Click-Through Mode** (`Ctrl + Alt + C`) so mouse clicks pass directly through to Chrome, VS Code, or games!
   - **AMBIENT LOCK SCREEN**: Pitch-black fullscreen music screensaver with real-time clock (`Sun Oct 25 12:39`), amber edge neon, and floating golden lyrics.
@@ -26,15 +39,16 @@ Inspired by aesthetic Instagram Reels, LUMEN transforms your entire Windows disp
   - Secure PKCE Authorization Code flow on `http://127.0.0.1:43821/callback`.
   - Token encryption via Windows `safeStorage`.
   - Full remote controls: Play, Pause, Previous, Next, Seek slider, Shuffle, and Repeat.
-  - Smooth 60 FPS local clock interpolation between Spotify API polls.
+  - Smooth native-refresh-rate (60–240 FPS) local clock interpolation between Spotify API polls.
 - 🖥️ **Multi-Monitor Display Routing**:
   - Route the ambient overlay to any connected monitor directly from Settings.
 - ⌨️ **Global Keyboard Shortcuts**:
   - `Ctrl + Alt + L`: Show / Hide LUMEN
-  - `Ctrl + Alt + M`: Cycle Display Modes (Desktop ➔ Everywhere ➔ Ambient Lock)
+  - `Ctrl + Alt + M`: Cycle Display Modes (Desktop ➔ Everywhere ➔ Ambient Lock ➔ Dynamic Pill)
   - `Ctrl + Alt + C`: Toggle Click-Through Mode (on/off)
   - `Ctrl + Alt + K`: Enter Ambient Lock Screen
-  - `Ctrl + Alt + Space`: Play / Pause Spotify
+  - `Ctrl + Alt + P`: Toggle Dynamic Pill
+  - `Ctrl + Alt + Space`: Play / Pause Music
   - `Ctrl + Alt + →`: Next Track
   - `Ctrl + Alt + ←`: Previous Track
 
@@ -94,7 +108,7 @@ npm run dist
 ```
 Once the build completes, your installer will be in the `release/` folder:
 ```
-release/LUMEN-3.0-Setup-3.0.0.exe
+release/LUMEN-Setup-4.0.0.exe
 ```
 
 ---
@@ -116,14 +130,20 @@ To deliver the exact dark ambient aesthetic from the Instagram Reel, LUMEN provi
 
 ```
 LUMEN/
-├── main.js             # Electron main process (Window management, IPC, Spotify OAuth & API, Shortcuts, Tray)
+├── main.js             # Electron main process (Window modes incl. Dynamic Pill, IPC, Spotify OAuth & API, Shortcuts, Tray, GPU flags)
+├── media-bridge.js     # Universal System Media: Windows SMTC PowerShell/WinRT helper + macOS AppleScript fallback
 ├── preload.js          # Secure Context Bridge exposing typed lumen API to renderer
 ├── package.json        # Dependencies & electron-builder installer configuration
 ├── README.md           # Documentation & beginner guide
+├── docs/               # Official website (GitHub Pages)
 └── src/
     ├── index.html      # HTML structure (Perimeter glow, titlebar, lyrics engine, HUD, settings drawer)
-    ├── renderer.js     # Renderer engine (Web Audio loopback FFT, 3D kinetic typography, Spotify controller)
-    ├── style.css       # Cinema-grade dark theme, 3D golden typography, glowing neon borders
+    ├── renderer.js     # Renderer engine (120 FPS delta-time loop, Web Audio FFT, kinetic typography, music services)
+    ├── constellation.js# Cosmic Constellation starfield (canvas, audio-reactive)
+    ├── chameleon.js    # Album-art palette extraction + smooth color morphing
+    ├── pill.js         # Dynamic Pill mini player (notch / top-center)
+    ├── pill.css        # Dynamic Pill + vinyl artwork styles
+    ├── style.css       # Cinema-grade dark theme, 3D golden & cosmic typography, glowing neon borders
     └── art.svg         # High-resolution vector artwork fallback
 ```
 
