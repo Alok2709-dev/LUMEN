@@ -39,6 +39,8 @@
     "files": [
       "main.js",
       "media-bridge.js",
+      "mac-artwork.js",
+      "mac-updater.js",
       "preload.js",
       "src/**/*",
       "package.json"
