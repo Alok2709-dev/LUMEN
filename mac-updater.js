@@ -252,6 +252,14 @@ function createMacUpdater({ app, net, onStatus }) {
       throw new Error("Update package version does not match the release");
     }
 
+    // Never install a build this Mac's CPU cannot run (e.g. an arm64-only build on an Intel Mac)
+    const binary = path.join(newAppPath, "Contents", "MacOS", path.basename(app.getPath("exe")));
+    const archs = await run("/usr/bin/lipo", ["-archs", binary], 10000).catch(() => "");
+    const wanted = process.arch === "arm64" ? "arm64" : "x86_64";
+    if (archs && !archs.split(/\s+/).includes(wanted)) {
+      throw new Error(`Update package does not support this Mac (${archs})`);
+    }
+
     // Files downloaded by LUMEN itself are not quarantined, but be safe
     await run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", newAppPath], 60000).catch(() => {});
     return { version: feed.version, newAppPath, stageDir };
