@@ -130,7 +130,9 @@ function run(file, args, timeout = 120000) {
 
 function createMacUpdater({ app, net, onStatus }) {
   const state = {
-    busy: false,
+    inflight: null, // Promise of the check that is running
+    currentNotice: null, // "available" notice of the running check, for checks that join it
+    foreground: false, // someone is waiting for the running check's notices
     staged: null, // { version, newAppPath, stageDir }
     installing: false,
     lastAvailable: null
@@ -276,14 +278,37 @@ function createMacUpdater({ app, net, onStatus }) {
       emit({ status: "downloaded", version: state.staged.version, message: `Update v${state.staged.version} ready! Click Restart to apply.` });
       return { ok: true, available: true, version: state.staged.version };
     }
-    if (state.busy) return { ok: true, available: true, version: state.lastAvailable || "", busy: true };
-    state.busy = true;
+    if (state.inflight) {
+      // A check is already running (usually the background one). Join it instead of
+      // reporting a guess, and show its notices if the user asked for this check.
+      if (!background && !state.foreground) {
+        state.foreground = true;
+        if (state.currentNotice) {
+          // The running check already found the update (and may be downloading it)
+          emit(state.currentNotice);
+          return { ok: true, available: true, version: state.currentNotice.version, manual: !!state.currentNotice.manual };
+        }
+        emit({ status: "checking", message: "Checking for updates..." });
+      }
+      return state.inflight;
+    }
+    state.foreground = !background;
     if (!background) emit({ status: "checking", message: "Checking for updates..." });
+    state.inflight = runCheck().finally(() => {
+      state.inflight = null;
+      state.foreground = false;
+    });
+    return state.inflight;
+  }
+
+  async function runCheck() {
+    const quiet = () => !state.foreground;
+    state.currentNotice = null;
     try {
       const feed = await fetchFeed();
       const local = currentVersion();
       if (!isNewerVersion(feed.version, local)) {
-        if (!background) emit({ status: "not-available", version: local, message: `LUMEN is up to date (v${local}).` });
+        if (!quiet()) emit({ status: "not-available", version: local, message: `LUMEN is up to date (v${local}).` });
         return { ok: true, available: false, version: local };
       }
 
@@ -292,27 +317,28 @@ function createMacUpdater({ app, net, onStatus }) {
       const zip = pickZip(feed.files, process.arch);
       if (blocker || !zip) {
         const reason = blocker || "This release has no Mac update package";
-        emit({
+        state.currentNotice = {
           status: "available",
           version: feed.version,
           isMac: true,
           manual: true,
           macDownloadUrl: manualUrl(feed.version),
           message: `LUMEN v${feed.version} is available. ${reason}.`
-        });
+        };
+        emit(state.currentNotice);
         return { ok: true, available: true, version: feed.version, manual: true };
       }
 
-      emit({ status: "available", version: feed.version, isMac: true, manual: false, message: `Update v${feed.version} available! Downloading in background...` });
+      state.currentNotice = { status: "available", version: feed.version, isMac: true, manual: false, message: `Update v${feed.version} available! Downloading in background...` };
+      emit(state.currentNotice);
       state.staged = await prepare(feed, zip);
       emit({ status: "downloaded", version: feed.version, message: `Update v${feed.version} ready! Click Restart to apply.` });
       return { ok: true, available: true, version: feed.version };
     } catch (err) {
       const message = err && err.message ? err.message : "Update check failed.";
-      if (!background) emit({ status: "error", message: `Update: ${message}` });
+      // Once an update was announced, a failed download must not leave "Downloading..." up
+      if (!quiet() || state.currentNotice) emit({ status: "error", message: `Update: ${message}` });
       return { ok: false, error: message };
-    } finally {
-      state.busy = false;
     }
   }
 

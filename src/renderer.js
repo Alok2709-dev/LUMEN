@@ -67,7 +67,6 @@ let currentArtSrc = "";
 let lastThemeTargetKey = "";
 let prevChameleonState = null;
 let uiMode = null; // mode currently rendered by setModeUI
-let startupFrameRateMode = "auto"; // GPU flags the app was launched with
 
 // Lyrics Sync Offset nudges (LRC convention: + = lyrics earlier). Clamped to ±10s.
 function adjustLyricOffset(delta) {
@@ -1485,10 +1484,6 @@ function setupEventListeners() {
       toast(value === "battery"
         ? "60 FPS Battery Saver on"
         : "ProMotion on: running at your display's native refresh rate");
-      const hint = $("frameRateHint");
-      if (hint && value !== startupFrameRateMode) {
-        hint.textContent = "GPU acceleration flags for this choice apply the next time LUMEN starts. The frame cap applies immediately.";
-      }
     };
   }
 
@@ -1877,7 +1872,15 @@ function setupEventListeners() {
   });
 
   window.lumen.onSettingsUpdated((data) => applySettings(data));
-  window.lumen.onModeChanged((mode) => setModeUI(mode));
+  window.lumen.onModeChanged((mode) => {
+    setModeUI(mode);
+    // Main re-sends the mode after a display change: re-measure the notch for the pill
+    if (mode === "pill" && dynamicPill) {
+      window.lumen.getDisplayInfo().then((info) => {
+        if (dynamicPill && info) dynamicPill.setNotch(info);
+      }).catch(() => {});
+    }
+  });
   window.lumen.onToast((msg) => toast(msg));
   window.lumen.onSpotifyTogglePlay(togglePlay);
   window.lumen.onSpotifyRemoteNext(nextTrack);
@@ -2148,7 +2151,6 @@ function initLumenModules() {
         appVersion = info.version;
         setTextIfChanged("appVersionLabel", `v${info.version}`);
       }
-      if (info.frameRateMode) startupFrameRateMode = info.frameRateMode;
     }
   } catch (err) {
     console.warn("App info unavailable:", err);
