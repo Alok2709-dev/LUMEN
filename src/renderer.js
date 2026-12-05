@@ -367,6 +367,20 @@ function refreshThemeTarget(durationMs = 1200) {
 }
 
 // Album artwork changed (or Chameleon toggled): extract its two most vibrant colors
+// Cache key for album art. Windows SMTC thumbnails arrive as large data: URLs whose
+// first kilobyte (JPEG/PNG headers) is often identical across songs, so a prefix would
+// collide; use length + a sampled FNV-1a hash + the tail instead.
+function artworkCacheKey(src) {
+  if (src.length <= 1024) return src;
+  let hash = 0x811c9dc5;
+  const step = Math.max(1, Math.floor(src.length / 4096));
+  for (let i = 0; i < src.length; i += step) {
+    hash ^= src.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${src.length}:${(hash >>> 0).toString(36)}:${src.slice(-64)}`;
+}
+
 async function updateArtPalette() {
   const token = ++paletteToken;
   if (!settings.chameleon || !window.LumenChameleon) {
@@ -380,7 +394,7 @@ async function updateArtPalette() {
     if (/^https:/i.test(src)) {
       src = await window.lumen.fetchArtwork(src);
     }
-    const palette = src ? await window.LumenChameleon.extractPalette(src, { cacheKey: original.slice(0, 1024) }) : null;
+    const palette = src ? await window.LumenChameleon.extractPalette(src, { cacheKey: artworkCacheKey(original) }) : null;
     if (token !== paletteToken) return; // a newer song already took over
     artPalette = palette || null;
   } catch (err) {
@@ -2026,6 +2040,16 @@ function initLumenModules() {
     console.warn("Dynamic Pill unavailable:", err);
     dynamicPill = null;
   }
+
+  // Broken or blocked artwork (expired CDN link, corrupt thumbnail) falls back to the
+  // bundled art instead of showing the browser's broken-image alt text
+  ["albumArtImg", "hudArt"].forEach((id) => {
+    const img = $(id);
+    if (!img) return;
+    img.addEventListener("error", () => {
+      if (!/art\.svg$/.test(img.getAttribute("src") || "")) img.src = "art.svg";
+    });
+  });
 
   // Cache the seek track width so the handle can move with GPU transforms only
   const seekTrack = $("seekTrack");

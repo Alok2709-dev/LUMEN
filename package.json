@@ -64,7 +64,10 @@
       "artifactName": "LUMEN-${version}-mac.${ext}",
       "identity": "-",
       "hardenedRuntime": false,
-      "gatekeeperAssess": false
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSAppleEventsUsageDescription": "LUMEN reads the song playing in Spotify or Music to show synced lyrics and to control playback."
+      }
     },
     "dmg": {
       "contents": [
