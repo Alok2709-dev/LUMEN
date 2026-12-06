@@ -9,7 +9,9 @@
    sung words warm to white-pink and the word being sung blooms: it grows a
    little and glows blush. Each new line settles in word by word like petals
    coming to rest. The scene (src/themes/sakura.js) draws the petals, the
-   branch and the bloom behind the sung word.
+   branch and the bloom behind the sung word. In Everywhere every word carries
+   its own small veil of plum night and a crisp dark rim, so the line stays
+   readable over any app or wallpaper.
 
    Scope: every rule is under .cinematic-lyrics-engine.style-sakura,
    body[data-lyric-theme="sakura"] (only while the scene runs) or the picker
@@ -154,48 +156,71 @@ body.lyrics-seekable .cinematic-lyrics-engine.style-sakura .lyric-line.seekable:
 
 /* ---------- Everywhere: readable over any wallpaper or app ---------- */
 
-/* a soft dusk mist behind the lyrics (static, below the text) */
+/* a soft dusk mist behind the lyrics (static, below the text): flat in the middle so the
+   ends of a wide line sit on it too */
 body[data-lyric-theme="sakura"].mode-everywhere .cinematic-lyrics-engine.style-sakura::before {
   content: "";
   position: absolute;
-  inset: -30px 11%;
+  inset: -36px 2%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(var(--sakura-plum), 0.4) 0%, rgba(var(--sakura-plum), 0.28) 40%, rgba(var(--sakura-plum), 0.09) 72%, rgba(var(--sakura-plum), 0) 100%);
+  background: radial-gradient(farthest-side, rgba(var(--sakura-plum), 0.3) 0%, rgba(var(--sakura-plum), 0.24) 55%, rgba(var(--sakura-plum), 0.09) 82%, rgba(var(--sakura-plum), 0) 100%);
   pointer-events: none;
   z-index: 0;
 }
 
+/* each word carries its own small veil of night, so every word of any line (wrapped, long,
+   one word) sits on plum, whatever app is behind it. It moves with the word. */
 body.mode-everywhere .cinematic-lyrics-engine.style-sakura .sakura-word {
-  color: rgba(236, 224, 250, 0.88);
+  isolation: isolate;
+  color: rgba(222, 206, 248, 0.96);
   text-shadow:
-    0 1px 3px rgba(var(--sakura-plum), 0.6),
+    0 0 2px rgba(var(--sakura-plum), 0.9),
+    0 1px 3px rgba(var(--sakura-plum), 0.7),
     0 0 12px rgba(var(--sakura-plum), 0.6),
-    0 0 28px rgba(var(--sakura-plum), 0.4);
+    0 0 26px rgba(var(--sakura-plum), 0.42);
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-sakura .sakura-word::before {
+  content: "";
+  position: absolute;
+  inset: -0.08em -0.62em -0.14em;
+  background: radial-gradient(farthest-side, rgba(var(--sakura-plum), 0.4) 0%, rgba(var(--sakura-plum), 0.32) 42%, rgba(var(--sakura-plum), 0.12) 76%, rgba(var(--sakura-plum), 0) 100%);
+  z-index: -1;
+  pointer-events: none;
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-sakura .sakura-word:only-child::before {
+  inset: -0.2em -1.2em -0.3em;
 }
 
 body.mode-everywhere .cinematic-lyrics-engine.style-sakura .sakura-word.active {
-  color: #fff4f8;
+  color: #fff6fa;
   text-shadow:
-    0 1px 2px rgba(var(--sakura-plum), 0.8),
+    0 0 2px rgba(var(--sakura-plum), 0.95),
+    0 1px 3px rgba(var(--sakura-plum), 0.75),
     0 0 12px rgba(var(--sakura-plum), 0.6),
-    0 0 24px rgba(var(--sakura-blush), 0.35);
+    0 0 26px rgba(var(--sakura-blush), 0.3);
 }
 
+/* the sung word blooms blush, with a tight blush ring that shows on light backgrounds too */
 body.mode-everywhere .cinematic-lyrics-engine.style-sakura .sakura-word.current {
-  color: #ffffff;
+  color: #ffd0e1;
   text-shadow:
-    0 1px 2px rgba(var(--sakura-plum), 0.85),
-    0 0 10px rgba(var(--sakura-plum), 0.55),
-    0 0 22px rgba(var(--sakura-blush), 0.75);
+    0 0 2px rgba(var(--sakura-plum), 0.95),
+    0 0 6px rgba(var(--sakura-blush), 0.9),
+    0 0 14px rgba(255, 150, 192, 0.6),
+    0 0 26px rgba(var(--sakura-plum), 0.5);
 }
 
 body.mode-everywhere .cinematic-lyrics-engine.style-sakura .lyric-prev,
 body.mode-everywhere .cinematic-lyrics-engine.style-sakura .lyric-next {
-  color: rgba(255, 236, 246, 0.78);
+  color: rgba(255, 236, 246, 0.92);
   filter: none;
   text-shadow:
-    0 1px 2px rgba(var(--sakura-plum), 0.8),
-    0 0 14px rgba(var(--sakura-plum), 0.6);
+    0 0 2px rgba(var(--sakura-plum), 0.95),
+    0 1px 3px rgba(var(--sakura-plum), 0.8),
+    0 0 10px rgba(var(--sakura-plum), 0.7),
+    0 0 22px rgba(var(--sakura-plum), 0.5);
 }
 
 /* ---------- the night around the lyrics (only while the scene runs) ---------- */
@@ -221,18 +246,20 @@ body[data-lyric-theme="sakura"].mode-ambient-lock .app-container {
     linear-gradient(160deg, #2a1430 0%, #1a0c1e 55%, #120812 100%);
 }
 
-/* drifting petals: a seamless tile moved by exactly one tile per loop */
+/* drifting petals: one wide, irregular tile (380 x 80, wider and taller than the strip, so
+   no repeat is visible inside it) with near petals a little out of focus, moved by exactly
+   one tile across and two down per loop (seamless) */
 .style-choice-btn .style-preview.preview-sakura::before {
   content: "";
   position: absolute;
-  left: -64px;
-  top: -40px;
-  width: calc(100% + 128px);
-  height: calc(100% + 80px);
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='40' viewBox='0 0 64 40'><defs><path id='p' d='M5 9C3.6 8 1.4 6 1.9 3.6 2.2 1.6 3.5.6 4.3.9 4.7 1.1 4.9 1.6 5 2.3 5.1 1.6 5.3 1.1 5.7.9 6.5.6 7.8 1.6 8.1 3.6 8.6 6 6.4 8 5 9Z'/></defs><use href='%23p' fill='rgb(255,226,236)' fill-opacity='.9' transform='translate(6 6) rotate(-30 5 5)'/><use href='%23p' fill='rgb(255,190,212)' fill-opacity='.85' transform='translate(38 4) scale(.75) rotate(40 5 5)'/><use href='%23p' fill='rgb(255,244,248)' fill-opacity='.7' transform='translate(22 24) scale(.6) rotate(120 5 5)'/><use href='%23p' fill='rgb(255,206,222)' fill-opacity='.8' transform='translate(50 25) scale(.9) rotate(-80 5 5)'/></svg>");
-  background-size: 64px 40px;
-  opacity: 0.9;
-  animation: sakura-preview-drift 7s linear infinite;
+  left: -380px;
+  top: -160px;
+  width: calc(100% + 380px);
+  height: calc(100% + 160px);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='380' height='80' viewBox='0 0 380 80'><defs><path id='p' d='M4.64 9.41C3.79 8.24 1.76 5.9 1.85 3.65 1.94 1.58 3.2.46 4.15.59Q4.78.73 5 1.94 5.22.73 5.85.59C6.8.46 8.06 1.58 8.15 3.65 8.24 5.9 6.21 8.24 5.36 9.41Q5 9.68 4.64 9.41Z'/><filter id='b' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='.45'/></filter></defs><use href='%23p' fill='rgb(255,226,236)' fill-opacity='0.9' transform='translate(12 6) scale(0.95) rotate(-30 5 5)'/><use href='%23p' fill='rgb(255,190,212)' fill-opacity='0.75' transform='translate(47 27) scale(0.6) rotate(50 5 5)'/><use href='%23p' fill='rgb(255,242,247)' fill-opacity='0.64' transform='translate(84 9) scale(0.7) rotate(140 5 5)'/><use href='%23p' fill='rgb(255,198,218)' fill-opacity='0.66' filter='url(%23b)' transform='translate(106 50) scale(1.45) rotate(35 5 5)'/><use href='%23p' fill='rgb(255,206,222)' fill-opacity='0.85' transform='translate(131 22) scale(1.05) rotate(-70 5 5)'/><use href='%23p' fill='rgb(255,236,242)' fill-opacity='0.62' transform='translate(170 60) scale(0.5) rotate(20 5 5)'/><use href='%23p' fill='rgb(255,226,236)' fill-opacity='0.6' transform='translate(178 4) scale(0.55) rotate(95 5 5)'/><use href='%23p' fill='rgb(255,186,208)' fill-opacity='0.8' transform='translate(209 31) scale(0.75) rotate(100 5 5)'/><use href='%23p' fill='rgb(255,220,232)' fill-opacity='0.9' transform='translate(246 8) scale(0.9) rotate(-15 5 5)'/><use href='%23p' fill='rgb(255,244,248)' fill-opacity='0.6' transform='translate(262 56) scale(0.65) rotate(160 5 5)'/><use href='%23p' fill='rgb(255,240,246)' fill-opacity='0.62' transform='translate(289 24) scale(0.5) rotate(75 5 5)'/><use href='%23p' fill='rgb(255,206,224)' fill-opacity='0.62' filter='url(%23b)' transform='translate(306 46) scale(1.35) rotate(-55 5 5)'/><use href='%23p' fill='rgb(255,200,218)' fill-opacity='0.8' transform='translate(331 11) scale(0.8) rotate(-110 5 5)'/><use href='%23p' fill='rgb(255,230,240)' fill-opacity='0.64' transform='translate(356 33) scale(0.45) rotate(30 5 5)'/><use href='%23p' fill='rgb(255,214,228)' fill-opacity='0.7' transform='translate(24 52) scale(0.7) rotate(70 5 5)'/><use href='%23p' fill='rgb(255,232,240)' fill-opacity='0.65' transform='translate(66 64) scale(0.85) rotate(-95 5 5)'/><use href='%23p' fill='rgb(255,196,214)' fill-opacity='0.6' transform='translate(147 44) scale(0.45) rotate(10 5 5)'/><use href='%23p' fill='rgb(255,210,226)' fill-opacity='0.75' transform='translate(226 66) scale(1.0) rotate(125 5 5)'/><use href='%23p' fill='rgb(255,238,244)' fill-opacity='0.64' transform='translate(352 62) scale(0.6) rotate(-40 5 5)'/></svg>");
+  background-size: 380px 80px;
+  opacity: 0.92;
+  animation: sakura-preview-drift 34s linear infinite;
   pointer-events: none;
 }
 
@@ -254,7 +281,7 @@ body[data-lyric-theme="sakura"].mode-ambient-lock .app-container {
 
 @keyframes sakura-preview-drift {
   from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(64px, 40px, 0); }
+  to { transform: translate3d(380px, 160px, 0); }
 }
 
 @keyframes sakura-preview-sway {
