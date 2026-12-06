@@ -1,10 +1,22 @@
-# LUMEN 4.0 by Alok Shukla — "Cosmic Constellation & 120 FPS ProMotion" Edition
+# LUMEN 4.1 by Alok Shukla — "Lyric Themes" Edition
 
 > A cinematic desktop music companion for Windows 10/11 and macOS featuring **Reel 3D Kinetic Lyrics**, the new **Cosmic Constellation** lyrics theme, **Chameleon album-art glow**, a **Dynamic Pill** around the MacBook notch, **Music-Reactive Screen Perimeter Glow**, **Transparent Fullscreen Overlay (Everywhere Mode)**, and **Spotify, Apple Music & zero-setup System Media** playback sync.
 
 Inspired by aesthetic Instagram Reels, LUMEN transforms your entire display into an immersive ambient music sanctuary.
 
 ---
+
+## 🆕 What's New in 4.1
+
+- 🎨 **Five new lyric themes** (Settings ➔ Lyrics): <!--THEMES-->
+- ☀️ **New app icon**: the *Sound Sun*, a warm sun whose rays are sound bars. It appears in the Dock, the taskbar, the installer and the menu bar / system tray (where the old tray icon could show up blank).
+- 👆 **Tap a lyric line to jump there**: click the previous or next line to seek straight to it, with Spotify, Apple Music and System Media.
+- 🎚️ **Per-song sync memory**: a sync correction made with the SYNC buttons, the pill or the `[` / `]` keys is remembered for that song and comes back the next time it plays. The "All songs" offset (for Bluetooth delay) is kept separately.
+- 🟢 **Clear Spotify 2026 messages**: since February 2026 Spotify only lets Premium accounts use a personal Client ID. When Spotify refuses, LUMEN now says why and offers *Use System Media (no setup)* in one click.
+- 🔋 **Battery-aware frame rate**: with Refresh Rate on *Auto*, LUMEN runs at 60 FPS on battery and returns to your display's full refresh rate when plugged in. If frames start dropping, effects scale down on their own.
+- 💊 **Notch-native Dynamic Pill on MacBooks**: LUMEN measures the real notch and turns the pill into a true-black island around it, with artwork and EQ on either side of the camera, a short pop on every song change and a two-finger swipe for next / previous.
+- 🪟 **Windows taskbar controls**: Previous / Play-Pause / Next buttons on LUMEN's taskbar thumbnail, and a jump list (right-click the taskbar icon) to open straight into Everywhere, Dynamic Pill or Ambient Lock.
+- 🍎 **One Mac app for Intel and Apple Silicon** (universal build).
 
 ## 🆕 What's New in 4.0
 
