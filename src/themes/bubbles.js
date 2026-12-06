@@ -15,7 +15,7 @@
      eased, never snapped). When the sung word moves on it pops: a thin ring
      that expands and fades plus 6-8 sparkle droplets (preallocated pools),
      and a new one inflates beside the next word.
-   - Each new line blows two or three small bubbles up from under the lyrics;
+   - Each new line blows two or three small bubbles up beside the lyrics;
      now and then a bubble pops on its own in mid-air, or its highlight
      catches the light in a tiny four-point twinkle (most in ambient-lock).
    - A soft pastel bloom glows behind the lyrics in desktop and ambient-lock
@@ -27,8 +27,9 @@
    Performance contract (LUMEN 120 FPS engine):
    - Every motion is scaled by dt (clamped to 50 ms); works at 60..240 Hz.
    - No shadowBlur / ctx.filter. All shapes and glows are sprites painted
-     once (colour sprites again only when the palette really changes, at most
-     ~7 times a second during a Chameleon colour morph) and blitted with
+     once (colour sprites again only when the palette really changes: at
+     most ~2.5 times a second during a Chameleon colour morph, each repaint
+     spread over 4 frames so no single frame pays for it) and blitted with
      drawImage + "lighter" compositing.
    - No per-frame allocations in the hot path: struct-of-arrays typed arrays
      for bubbles, rings and droplets, all sized once to hard caps; counts
@@ -67,7 +68,8 @@
   const BEAT_COOLDOWN = 0.18;        // seconds between beat jiggles
   const JIGGLE_ZETA = 0.2;           // jelly spring damping ratio
   const JIGGLE_LIMIT = 0.12;
-  const REBUILD_MIN_S = 0.14;        // min seconds between colour sprite rebuilds
+  const REBUILD_MIN_S = 0.4;         // min seconds between colour sprite rebuilds (the final colours always land)
+  const REBUILD_STEPS = 4;           // a rebuild is spread over 4 frames (3 rims, then the small sprites)
   const RING_LIFE = 0.42;
   const TWINKLE_LIFE = 0.8;          // "light catches a bubble" sparkle
   const TWINKLE_SIZE = 64;
@@ -527,6 +529,7 @@
       this._secRaw = "";
       this._colorDirty = true;
       this._sinceRebuild = 1;
+      this._rebuildStep = -1;    // >= 0 while an amortised sprite rebuild is in progress
       this.spriteRebuilds = 0;
 
       // Sprites
@@ -738,8 +741,17 @@
       const dpr = this._dpr;
       this._clock += dt;
 
+      // Colour morph: repaint the colour sprites one slice per frame (never a
+      // whole-palette repaint in a single frame)
       this._sinceRebuild += dt;
-      if (this._colorDirty && this._sinceRebuild >= REBUILD_MIN_S) this._commitPalette();
+      if (this._rebuildStep >= 0) this._rebuildSlice();
+      else if (this._colorDirty && this._sinceRebuild >= REBUILD_MIN_S) {
+        for (let i = 0; i < 12; i++) this._pal[i] = this._palNext[i];
+        this._colorDirty = false;
+        this._sinceRebuild = 0;
+        this._rebuildStep = 0;
+        this._rebuildSlice();
+      }
 
       // Activity (paused = calm) and audio smoothing
       const act = (this._act += ((playing ? 1 : 0) - this._act) * (1 - Math.exp(-dt * 1.6)));
@@ -815,6 +827,23 @@
       this._rebuildSprites();
     }
 
+    // One slice of an amortised rebuild: rim colourway 0, 1, 2, then the rest
+    _rebuildSlice() {
+      const k = this._rebuildStep;
+      const pal = this._pal;
+      if (k < VARIANTS) {
+        paintRim(this._rimSmall[k], pal, k);
+        paintRim(this._rimLarge[k], pal, k);
+      } else {
+        paintRing(this._ring, pal);
+        paintTwinkle(this._twinkle, pal);
+        for (let d = 0; d < 4; d++) paintDrop(this._drops[d], pal, d);
+        paintBloom(this._bloom, pal);
+        this.spriteRebuilds++;
+      }
+      this._rebuildStep = k + 1 < REBUILD_STEPS ? k + 1 : -1;
+    }
+
     _rebuildSprites() {
       const pal = this._pal;
       for (let v = 0; v < VARIANTS; v++) {
@@ -827,6 +856,7 @@
       paintBloom(this._bloom, pal);
       this._colorDirty = false;
       this._sinceRebuild = 0;
+      this._rebuildStep = -1;
       this.spriteRebuilds++;
     }
 
@@ -896,7 +926,9 @@
       this._growV[i] = 0;
       if (fresh) {
         this._by[i] = rnd() * (this._h + r * 2) - r;
-        this._vis[i] = 0; // fade in where it stands
+        // fade in where it stands; reduced motion starts as a finished still
+        // composition (the host already fades the whole canvas in)
+        this._vis[i] = this.env.reducedMotion && this._clock === 0 ? 1 : 0;
       } else {
         this._by[i] = this._h + r + 4 + rnd() * this._h * 0.12;
         this._vis[i] = 1;
@@ -1036,8 +1068,8 @@
     _companionTarget(c) {
       const R = this._cR[c];
       // just off the word's top-right corner, mostly clear of the letters
-      this._cTX[c] = this._aX + this._aW * 0.5 + R * 0.55;
-      this._cTY[c] = this._aY - this._aH * 0.5 - R * 0.15;
+      this._cTX[c] = this._aX + this._aW * 0.5 + R * 0.75;
+      this._cTY[c] = this._aY - this._aH * 0.5 - R * 0.3;
     }
 
     _spawnCompanion() {
@@ -1230,7 +1262,7 @@
       }
     }
 
-    // New line: blow two or three small bubbles up from under the lyrics
+    // New line: blow two or three small bubbles up beside the lyrics
     _puff() {
       if (!this._hasAnchor || this._n === 0) return;
       const rnd = this._rand;
@@ -1245,7 +1277,11 @@
         if (r > 16 * this._scale) continue;
         const y = this._by[i];
         if (!(y > h || y < h * 0.08)) continue;
-        this._bx[i] = this._lineX + (rnd() - 0.5) * Math.min(this._w * 0.5, 520);
+        // beside the lyric block (not under the words, so nothing rises
+        // through the text), inside the screen
+        const side = rnd() < 0.5 ? -1 : 1;
+        const x = this._lineX + side * (0.62 + 0.38 * rnd()) * Math.max(180, Math.min(this._w * 0.45, 600));
+        this._bx[i] = x < r ? r : x > this._w - r ? this._w - r : x;
         this._by[i] = this._lineY + this._aH * 0.9 + 18 + rnd() * 40;
         this._swP[i] = rnd() * TAU;
         this._grow[i] = 0.05;

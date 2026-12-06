@@ -62,8 +62,15 @@ body.mode-ambient-lock .cinematic-lyrics-engine.style-bubbles .lyric-current {
   margin: 0 0.045em;
   transform-origin: 50% 85%;
   transition: color 0.35s ease, text-shadow 0.45s ease;
-  animation: bubbles-jelly-in 0.82s ease-out both;
-  animation-delay: calc(min(var(--i, 0), 14) * 46ms);
+  animation: bubbles-jelly-in 0.72s ease-out both;
+  animation-delay: calc(min(var(--i, 0), 10) * 38ms);
+}
+
+/* Words already sung never wait for the stagger: when a line is rebuilt
+   mid-way (seek, mode switch) the sung words and the word being sung are
+   readable at once */
+.cinematic-lyrics-engine.style-bubbles .bubbles-word.active {
+  animation-delay: 0s;
 }
 
 /* sung so far: soft white with a pastel shadow */
@@ -87,9 +94,9 @@ body.mode-ambient-lock .cinematic-lyrics-engine.style-bubbles .lyric-current {
   transition: color 0.35s ease;
   filter: drop-shadow(0 2px 0 rgba(var(--bubbles-ink), 0.32)) drop-shadow(0 0 12px rgba(255, 179, 217, 0.42));
   animation-name: bubbles-jelly-in, bubbles-word-pop, bubbles-word-bob;
-  animation-duration: 0.82s, 0.5s, 2.6s;
+  animation-duration: 0.72s, 0.5s, 2.6s;
   animation-timing-function: ease-out, ease-out, ease-in-out;
-  animation-delay: calc(min(var(--i, 0), 14) * 46ms), 0s, 0.5s;
+  animation-delay: 0s, 0s, 0.5s;
   animation-iteration-count: 1, 1, infinite;
   animation-fill-mode: both, none, none;
 }
@@ -165,13 +172,14 @@ body.mode-everywhere .cinematic-lyrics-engine.style-bubbles::before {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: min(1180px, 124%);
-  height: 160%;
+  width: min(1240px, 130%);
+  height: 172%;
   transform: translate(-50%, -50%);
   background: radial-gradient(closest-side,
-    rgba(var(--bubbles-ink), 0.5) 0%,
-    rgba(var(--bubbles-ink), 0.38) 42%,
-    rgba(var(--bubbles-ink), 0.13) 74%,
+    rgba(var(--bubbles-ink), 0.68) 0%,
+    rgba(var(--bubbles-ink), 0.6) 38%,
+    rgba(var(--bubbles-ink), 0.3) 70%,
+    rgba(var(--bubbles-ink), 0.08) 88%,
     rgba(var(--bubbles-ink), 0) 100%);
   border-radius: 50%;
   z-index: -1;
@@ -179,34 +187,48 @@ body.mode-everywhere .cinematic-lyrics-engine.style-bubbles::before {
 }
 
 body.mode-everywhere .cinematic-lyrics-engine.style-bubbles .bubbles-word {
-  color: rgba(226, 218, 248, 0.82);
-  text-shadow: 0 0 2px rgba(var(--bubbles-ink), 0.75), 0 2px 10px rgba(var(--bubbles-ink), 0.6);
+  color: rgba(234, 228, 252, 0.9);
+  text-shadow:
+    0 0 1px rgba(var(--bubbles-ink), 0.9),
+    0 0 3px rgba(var(--bubbles-ink), 0.7),
+    0 2px 10px rgba(var(--bubbles-ink), 0.6);
 }
 
 body.mode-everywhere .cinematic-lyrics-engine.style-bubbles .bubbles-word.active {
   color: #fffafe;
   text-shadow:
-    0 0 2px rgba(var(--bubbles-ink), 0.85),
-    0 2px 6px rgba(var(--bubbles-ink), 0.6),
-    0 3px 16px rgba(255, 179, 217, 0.4);
+    0 0 1px rgba(var(--bubbles-ink), 0.95),
+    0 0 3px rgba(var(--bubbles-ink), 0.8),
+    0 2px 8px rgba(var(--bubbles-ink), 0.6),
+    0 3px 16px rgba(255, 179, 217, 0.35);
 }
 
+/* the sung word: the same pastel gradient lifted toward white, with a crisp
+   ink outline, so it reads over white documents and dark editors alike */
 body.mode-everywhere .cinematic-lyrics-engine.style-bubbles .bubbles-word.current {
+  background-image: linear-gradient(100deg,
+    color-mix(in oklab, var(--bubbles-pink) 62%, #fff) 8%,
+    color-mix(in oklab, var(--bubbles-lilac) 62%, #fff) 52%,
+    color-mix(in oklab, var(--bubbles-mint) 62%, #fff) 96%);
   text-shadow: none;
-  filter: drop-shadow(0 0 1.5px rgba(var(--bubbles-ink), 0.95)) drop-shadow(0 2px 5px rgba(var(--bubbles-ink), 0.7));
+  filter: drop-shadow(0 0 1px rgba(var(--bubbles-ink), 1)) drop-shadow(0 0 2px rgba(var(--bubbles-ink), 0.85)) drop-shadow(0 2px 6px rgba(var(--bubbles-ink), 0.6));
 }
 
 body.mode-everywhere .cinematic-lyrics-engine.style-bubbles .lyric-prev,
 body.mode-everywhere .cinematic-lyrics-engine.style-bubbles .lyric-next {
-  color: rgba(236, 228, 252, 0.62);
-  text-shadow: 0 0 2px rgba(var(--bubbles-ink), 0.7), 0 1px 8px rgba(var(--bubbles-ink), 0.55);
+  color: rgba(242, 236, 255, 0.8);
+  text-shadow:
+    0 0 1px rgba(var(--bubbles-ink), 0.9),
+    0 0 3px rgba(var(--bubbles-ink), 0.75),
+    0 1px 8px rgba(var(--bubbles-ink), 0.6);
 }
 
 /* LUMEN adaptive quality: keep the look, drop the per-word glow filter */
 body.reduced-effects .cinematic-lyrics-engine.style-bubbles .bubbles-word.current {
   filter: none;
   animation-name: bubbles-jelly-in, bubbles-word-pop;
-  animation-duration: 0.82s, 0.5s;
+  animation-duration: 0.72s, 0.5s;
+  animation-delay: 0s, 0s;
   animation-iteration-count: 1, 1;
   animation-fill-mode: both, none;
 }
@@ -216,11 +238,10 @@ body.reduced-effects .cinematic-lyrics-engine.style-bubbles .bubbles-word.curren
 /* jelly bounce: rise + squash and stretch (individual transform properties,
    so the current word's pop/bob on `transform` composes with it) */
 @keyframes bubbles-jelly-in {
-  0% { opacity: 0; translate: 0 0.5em; scale: 0.45 0.45; }
-  36% { opacity: 1; translate: 0 -0.09em; scale: 1.13 0.88; }
-  54% { translate: 0 0.03em; scale: 0.93 1.07; }
-  70% { translate: 0 0; scale: 1.04 0.97; }
-  85% { scale: 0.99 1.01; }
+  0% { opacity: 0; translate: 0 0.4em; scale: 0.62 0.62; }
+  30% { opacity: 1; translate: 0 -0.07em; scale: 1.055 0.93; }
+  52% { translate: 0 0.02em; scale: 0.975 1.045; }
+  72% { translate: 0 0; scale: 1.012 0.99; }
   100% { opacity: 1; translate: 0 0; scale: 1 1; }
 }
 
@@ -300,7 +321,7 @@ body.reduced-effects .cinematic-lyrics-engine.style-bubbles .bubbles-word.curren
 @media (prefers-reduced-motion: reduce) {
   .cinematic-lyrics-engine.style-bubbles .bubbles-word,
   .cinematic-lyrics-engine.style-bubbles .bubbles-word.current {
-    animation: bubbles-fade-in 0.6s ease both !important;
+    animation: bubbles-fade-in 0.35s ease-out both !important;
   }
 
   .cinematic-lyrics-engine.style-bubbles .bubbles-word:only-child::before,
