@@ -188,10 +188,15 @@ body.mode-ambient-lock .cinematic-lyrics-engine.style-aurora .lyric-current {
 body.mode-everywhere .cinematic-lyrics-engine.style-aurora::before {
   content: "";
   position: absolute;
-  inset: 6% 5%;
-  border-radius: 999px;
-  background: rgba(5, 14, 30, 0.38);
-  box-shadow: 0 0 64px 40px rgba(5, 14, 30, 0.38);
+  inset: -42% -5%;
+  /* Fully feathered (no visible edge): deepest behind the lines, fading to nothing */
+  background: radial-gradient(closest-side,
+    rgba(5, 14, 30, 0.54) 0%,
+    rgba(5, 14, 30, 0.5) 38%,
+    rgba(5, 14, 30, 0.36) 58%,
+    rgba(5, 14, 30, 0.17) 76%,
+    rgba(5, 14, 30, 0.05) 90%,
+    rgba(5, 14, 30, 0) 100%);
   pointer-events: none;
   z-index: -1;
 }

@@ -24,6 +24,9 @@
      aurora.css, so they cost nothing per frame). Everywhere mode keeps only
      light, low-alpha curtains high in the sky and a few stars, so the user's
      apps and the lyrics stay calm and readable.
+   - Over the centre column (album art, NOW PLAYING, title) the veil parts:
+     the curtains dim and their bright seam arches up behind the art, so the
+     small track info always sits on calm night sky.
    - Paused: the sky slows down and dims. Reduced motion: the curtains stand
      still and only fade very slowly; no shimmer, waves or twinkle.
 
@@ -95,20 +98,31 @@
   // The first curtains are the ones kept on "battery".
   const LAYOUTS = {
     desktop: [
-      [-0.08, 1.06, 0.355, -0.06, 0.26, 0.8, 0.0],
+      [-0.08, 1.06, 0.34, -0.06, 0.25, 0.8, 0.0],
       [0.14, 1.14, 0.255, 0.07, 0.19, 0.55, 0.36],
       [-0.14, 0.56, 0.305, 0.11, 0.22, 0.5, 0.64]
     ],
     "ambient-lock": [
-      [-0.08, 1.06, 0.405, -0.06, 0.29, 0.86, 0.0],
-      [0.14, 1.14, 0.29, 0.07, 0.22, 0.6, 0.36],
-      [-0.14, 0.56, 0.35, 0.11, 0.25, 0.56, 0.64],
-      [0.58, 1.16, 0.5, -0.05, 0.13, 0.34, 0.18]
+      [-0.08, 1.06, 0.355, -0.06, 0.27, 0.86, 0.0],
+      [0.14, 1.14, 0.26, 0.07, 0.2, 0.6, 0.36],
+      [-0.14, 0.56, 0.31, 0.11, 0.23, 0.56, 0.64],
+      [0.58, 1.16, 0.42, -0.05, 0.12, 0.3, 0.18]
     ],
     everywhere: [
       [-0.06, 1.06, 0.215, -0.05, 0.17, 0.5, 0.0],
       [0.2, 1.12, 0.15, 0.06, 0.12, 0.32, 0.4]
     ]
+  };
+
+  // The veil parts over the centre column (album art, NOW PLAYING, title):
+  // there the curtains dim and their bright lower seam arches up behind the
+  // art, so the small track info sits on calm night sky.
+  // [depth (0..1 alpha taken away at the centre), half-width (fraction of the
+  //  width, with a px floor), arch lift (fraction of the height)]
+  const CALM = {
+    desktop: [0.6, 0.2, 200, 0.055],
+    "ambient-lock": [0.78, 0.21, 250, 0.075],
+    everywhere: [0.35, 0.2, 200, 0.02]
   };
 
   // ----------------------------------------------------
@@ -607,6 +621,9 @@
       this.hasAnchor = false;
       this.wordPulse = 0;
       this.modeGain = 1;
+      this.calmDepth = 0;
+      this.calmHalf = 200;
+      this.calmLift = 0;
 
       this._layout();
     }
@@ -714,6 +731,10 @@
       this.nCurt = n;
       this.showRidge = mode !== "everywhere";
       this.modeGain = mode === "everywhere" ? 0.62 : mode === "ambient-lock" ? 1.06 : 1;
+      const calm = CALM[mode];
+      this.calmDepth = calm[0];
+      this.calmHalf = Math.max(calm[2], calm[1] * w);
+      this.calmLift = calm[3];
 
       let off = 0;
       const ratio = battery ? BATTERY_STRIP_RATIO : 1;
@@ -922,6 +943,12 @@
       const rip = this.rippleAmp;
       const ripOn = rip > 0.01;
 
+      // Calm centre column (see CALM)
+      const calmX = w * 0.5;
+      const calmInv = 1 / this.calmHalf;
+      const calmDepth = this.calmDepth;
+      const calmLift = this.calmLift * h;
+
       for (let c = 0; c < this.nCurt; c++) {
         const n = this.cN[c];
         const off = this.cOff[c];
@@ -985,6 +1012,16 @@
               const r = rip * q * q;
               a *= 1 + 0.5 * r;
               yb -= r * 0.012 * h;
+            }
+          }
+          {
+            const d = (x - calmX) * calmInv;
+            if (d > -1 && d < 1) {
+              const q = 1 - d * d;
+              const c = q * q;
+              a *= 1 - calmDepth * c;
+              yb -= calmLift * c;
+              hh *= 1 - 0.18 * c;
             }
           }
           if (a < 0.004) continue;
