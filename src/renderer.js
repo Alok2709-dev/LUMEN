@@ -59,6 +59,7 @@ let anchorRefreshAt = 0;
 
 // LUMEN 4.0 modules (each optional: the app keeps working if a script fails to load)
 let constellation = null;
+let themeHost = null; // LUMEN 4.1 lyric themes (src/lyric-themes.js + src/themes/*)
 let colorTween = null;
 let dynamicPill = null;
 let artPalette = null; // { primary, secondary } extracted from the current artwork
@@ -504,6 +505,7 @@ function applyThemeColors() {
   setCssVar("--primary-rgb", colorTween && colorTween.primaryRgb ? colorTween.primaryRgb : hexToRgbString(primary));
   setCssVar("--secondary-rgb", colorTween && colorTween.secondaryRgb ? colorTween.secondaryRgb : hexToRgbString(secondary));
   if (constellation) constellation.setColors(primary, secondary);
+  if (themeHost) themeHost.setColors(primary, secondary);
 }
 
 // Retarget the theme. durationMs: ~180ms for color-picker drags, ~1200ms for song changes.
@@ -672,6 +674,9 @@ function buildLyricLine(text, styleMode) {
     html = words.map((w, idx) =>
       `<span class="cosmic-word" style="--i:${idx}">${escapeHtml(w)}</span>`
     ).join(" ");
+  } else if (isThemeStyle(styleMode)) {
+    // LUMEN 4.1 lyric themes: <span class="lw <theme>-word" style="--i:n">
+    html = window.LumenLyricThemes.wordsHtml(styleMode, words, escapeHtml);
   } else {
     // Minimalist Gold
     html = `<span class="minimal-line">${escapeHtml(text)}</span>`;
@@ -689,11 +694,18 @@ function buildLyricLine(text, styleMode) {
 // Toggle active/lit classes on the existing word spans (cheap, no innerHTML)
 function applyActiveWord(activeWord, styleMode) {
   const litClass = styleMode === "cinematic" ? "lit" : "active";
+  const marksCurrent = styleMode === "constellation" || isThemeStyle(styleMode);
   for (let i = 0; i < renderedWordEls.length; i++) {
     const el = renderedWordEls[i];
     el.classList.toggle(litClass, i <= activeWord);
-    if (styleMode === "constellation") el.classList.toggle("current", i === activeWord);
+    if (marksCurrent) el.classList.toggle("current", i === activeWord);
   }
+  if (themeHost && themeHost.active) themeHost.word(activeWord);
+}
+
+// A LUMEN 4.1 lyric theme (registered by src/themes/<id>.js), not a built-in style
+function isThemeStyle(styleMode) {
+  return !!(window.LumenLyricThemes && window.LumenLyricThemes.has(styleMode));
 }
 
 function renderCinematicLyrics(progressSec) {
@@ -726,6 +738,9 @@ function renderCinematicLyrics(progressSec) {
     refreshSeekableLines();
     buildLyricLine(current.text, styleMode);
     renderedActiveWord = -2;
+    if (themeHost && themeHost.active) {
+      themeHost.line({ text: current.text, index: activeIndex, wordCount: renderedWordEls.length });
+    }
     if (dynamicPill) dynamicPill.setLyric(current.text);
   }
 
@@ -745,10 +760,9 @@ function renderCinematicLyrics(progressSec) {
   }
 }
 
-// Constellation: wire the sung word (and the two before it) into the starfield
-function refreshConstellationAnchors() {
-  const canvas = $("constellationCanvas");
-  if (!constellation || !canvas) return;
+// Constellation / lyric theme scenes: the sung word (and the two before it), in
+// CSS px relative to the scene canvas
+function wordAnchorsFor(canvas) {
   const base = canvas.getBoundingClientRect();
   const anchors = [];
   const strengths = [1, 0.45, 0.22];
@@ -760,10 +774,22 @@ function refreshConstellationAnchors() {
     anchors.push({
       x: r.left + r.width / 2 - base.left,
       y: r.top + r.height / 2 - base.top,
+      w: r.width,
+      h: r.height,
       strength: strengths[k]
     });
   }
-  constellation.setAnchors(anchors);
+  return anchors;
+}
+
+function refreshConstellationAnchors() {
+  if (constellationActive && constellation) {
+    const canvas = $("constellationCanvas");
+    if (canvas) constellation.setAnchors(wordAnchorsFor(canvas));
+  }
+  if (themeHost && themeHost.wantsAnchors && themeHost.canvas) {
+    themeHost.setAnchors(wordAnchorsFor(themeHost.canvas));
+  }
 }
 
 // ----------------------------------------------------
@@ -1500,6 +1526,7 @@ function applyRenderQuality() {
   const reduced = adaptiveEnabled && adaptive.degraded;
   document.body.classList.toggle("reduced-effects", reduced);
   if (constellation) constellation.setQuality(frameCap60 || reduced ? "battery" : "high");
+  if (themeHost) themeHost.setQuality(frameCap60 || reduced ? "battery" : "high");
 }
 
 function updateFrameRateHint() {
@@ -1639,7 +1666,7 @@ function animationTick(now) {
   updateFpsMeter(now);
 
   // Layout reads first (before any style writes this frame) to avoid forced reflows
-  if (constellationActive && now >= anchorRefreshAt) {
+  if ((constellationActive || (themeHost && themeHost.wantsAnchors)) && now >= anchorRefreshAt) {
     refreshConstellationAnchors();
     anchorRefreshAt = now + 250;
   }
@@ -1680,6 +1707,7 @@ function animationTick(now) {
 
   // Constellation starfield & Dynamic Pill run at full native refresh rate
   if (constellationActive && constellation) constellation.frame(visualDt, audioState, isPlaying);
+  if (themeHost && themeHost.active) themeHost.frame(visualDt, audioState, isPlaying);
   if (dynamicPill && mode === "pill") dynamicPill.frame(visualDt, audioState, isPlaying);
 }
 
@@ -1692,6 +1720,15 @@ function syncConstellationState() {
     if (constellation) constellation.setEnabled(shouldRun);
   }
   document.body.classList.toggle("constellation-on", shouldRun);
+
+  // LUMEN 4.1 lyric theme scenes follow the same rule (never in the Dynamic Pill)
+  if (themeHost) {
+    const mode = settings.mode || "desktop";
+    const wasActive = themeHost.active;
+    themeHost.setMode(mode);
+    themeHost.setStyle(settings.lyricStyle, mode !== "pill");
+    if (themeHost.active !== wasActive) anchorRefreshAt = 0;
+  }
 }
 
 // ----------------------------------------------------
@@ -2713,6 +2750,23 @@ function onTrialExpired() {
 // INITIALIZATION
 // ----------------------------------------------------
 
+// Style picker cards for the LUMEN 4.1 lyric themes (before setupEventListeners binds clicks)
+function renderThemeStyleChoices() {
+  const grid = document.querySelector(".style-choice-grid");
+  if (!grid || !window.LumenLyricThemes) return;
+  for (const theme of window.LumenLyricThemes.list()) {
+    if (grid.querySelector(`[data-style="${theme.id}"]`)) continue;
+    const btn = document.createElement("button");
+    btn.className = `style-choice-btn style-choice-theme theme-choice-${theme.id}`;
+    btn.dataset.style = theme.id;
+    btn.innerHTML =
+      `<span class="style-preview preview-${theme.id}" aria-hidden="true"></span>` +
+      `<span class="btn-name">${escapeHtml(theme.name)} <span class="new-tag">NEW</span></span>` +
+      `<span class="btn-sub">${escapeHtml(theme.tagline)}</span>`;
+    grid.appendChild(btn);
+  }
+}
+
 // Create the optional LUMEN 4.0 modules (each one fails soft)
 function initLumenModules() {
   try {
@@ -2724,6 +2778,17 @@ function initLumenModules() {
   } catch (err) {
     console.warn("Constellation starfield unavailable:", err);
     constellation = null;
+  }
+
+  // LUMEN 4.1 lyric themes: scene host + one style picker card per registered theme
+  try {
+    if (window.LumenLyricThemes) {
+      themeHost = new window.LumenLyricThemes.Host($("themeSceneCanvas"));
+      renderThemeStyleChoices();
+    }
+  } catch (err) {
+    console.warn("Lyric themes unavailable:", err);
+    themeHost = null;
   }
 
   try {

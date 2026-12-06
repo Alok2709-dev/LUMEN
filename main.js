@@ -122,6 +122,11 @@ const SETTINGS_ALLOWED = [
 ];
 
 const FRAME_RATE_MODES = ["auto", "max", "battery"];
+// Built-in lyric styles plus the LUMEN 4.1 lyric themes in src/themes/
+const LYRIC_STYLES = [
+  "reel-3d", "cinematic", "minimal", "constellation",
+  "sakura", "aurora", "fireflies", "bubbles", "rain"
+];
 const LYRIC_OFFSET_LIMIT = 10; // seconds, either direction
 const LYRIC_OFFSETS_MAX_ENTRIES = 300;
 const LYRIC_OFFSET_KEY_MAX = 200;
@@ -154,7 +159,7 @@ function sanitizeLyricOffsets(value) {
 
 // Settings with a validator: undefined = rejected (the stored value is kept)
 const SETTINGS_VALIDATORS = {
-  lyricStyle: (v) => (["reel-3d", "cinematic", "minimal", "constellation"].includes(v) ? v : undefined),
+  lyricStyle: (v) => (LYRIC_STYLES.includes(v) ? v : undefined),
   musicService: (v) => (["spotify", "apple-music", "universal"].includes(v) ? v : undefined),
   frameRateMode: (v) => (FRAME_RATE_MODES.includes(v) ? v : undefined),
   chameleon: (v) => !!v,

@@ -27,6 +27,9 @@
     <!-- LUMEN 4.0: Cosmic Constellation starfield (drawn only for the Constellation lyrics style) -->
     <canvas class="constellation-canvas" id="constellationCanvas" aria-hidden="true"></canvas>
 
+    <!-- LUMEN 4.1: lyric theme scenes (src/themes/*), drawn only for those lyric styles -->
+    <canvas class="theme-scene-canvas" id="themeSceneCanvas" aria-hidden="true"></canvas>
+
     <!-- Desktop Window Titlebar (hidden in Everywhere/Ambient Lock) -->
     <header class="window-titlebar" id="windowTitlebar">
       <div class="brand">
@@ -789,6 +792,8 @@
 
   <!-- LUMEN 4.0 modules (each degrades gracefully if missing) -->
   <script src="constellation.js"></script>
+  <script src="lyric-themes.js"></script>
+  <!-- LUMEN 4.1 lyric themes: one script + one stylesheet each (themes register themselves) -->
   <script src="chameleon.js"></script>
   <script src="pill.js"></script>
   <script src="renderer.js"></script>
