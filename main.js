@@ -797,7 +797,8 @@ function createTray() {
     tray = new Tray(icon);
     tray.setToolTip("LUMEN 4.1 by Alok Shukla — Lyric Themes Edition");
 
-    trayMenu = Menu.buildFromTemplate([
+    // LUMEN 4.2 — Sleep timer: the tray menu is rebuilt when the timer's labels change
+    const buildTrayMenu = () => Menu.buildFromTemplate([
       {
         label: "LUMEN 4.1 by Alok Shukla",
         enabled: false
@@ -868,12 +869,20 @@ function createTray() {
         click: () => win && win.webContents.send("spotify:remote-prev")
       },
       { type: "separator" },
+      sleepTimerTrayItem(), // LUMEN 4.2 — Sleep timer submenu
+      { type: "separator" },
       {
         label: "Quit LUMEN",
         click: () => app.quit()
       }
     ]);
 
+    trayMenu = buildTrayMenu();
+    // LUMEN 4.2 — Sleep timer: rebuild (radio state and labels come from the current state)
+    rebuildTrayMenu = () => {
+      trayMenu = buildTrayMenu();
+      tray.setContextMenu(trayMenu);
+    };
     tray.setContextMenu(trayMenu);
     tray.on("double-click", () => {
       if (!win) return;
@@ -1891,6 +1900,89 @@ require("./lyric-card-main").registerLyricCardIpc({
 });
 
 // ----------------------------------------------------
+// LUMEN 4.2 — Sleep timer (src/sleep-timer.js)
+// ----------------------------------------------------
+// The renderer owns the timer (it is not persisted). The tray's "Sleep Timer" submenu asks
+// the renderer to set it ("sleep:command"); the renderer reports its state back
+// ("sleep:state") so the radio items and the minutes left stay in sync. Main also wakes a
+// hidden (throttled) window when a timer is due, and every few seconds for "end of song".
+
+const LumenSleepTimer = require("./src/sleep-timer.js");
+
+let sleepTimerState = LumenSleepTimer.sanitizeReport({ mode: "off" });
+let sleepTrayKey = "";
+let sleepWakeTimer = null;
+let rebuildTrayMenu = null; // set by createTray
+
+function sleepTimerTrayItem() {
+  return {
+    id: "sleep-timer",
+    label: "Sleep Timer",
+    submenu: LumenSleepTimer.trayEntries(sleepTimerState).map((entry) => ({
+      id: `sleep-${entry.value}`,
+      label: entry.label,
+      type: "radio",
+      checked: entry.checked,
+      click: () => sendSleepTimerCommand(entry.value)
+    }))
+  };
+}
+
+function sendSleepTimerCommand(command) {
+  if (!LumenSleepTimer.isCommand(command)) return false;
+  if (command !== "tick") sleepTrayKey = ""; // the answer always rebuilds the tray
+  if (!win || win.isDestroyed()) {
+    applySleepTimerReport(sleepTimerState); // no window to set it: put the radio back
+    return false;
+  }
+  win.webContents.send("sleep:command", command);
+  return true;
+}
+
+function scheduleSleepTimerWake() {
+  if (sleepWakeTimer) {
+    clearTimeout(sleepWakeTimer);
+    clearInterval(sleepWakeTimer);
+    sleepWakeTimer = null;
+  }
+  const st = sleepTimerState;
+  if (st.mode === "minutes") {
+    sleepWakeTimer = setTimeout(() => {
+      sleepWakeTimer = null;
+      sendSleepTimerCommand("tick");
+    }, st.remainingMs + 250);
+  } else if (st.mode === "end-of-song") {
+    sleepWakeTimer = setInterval(() => sendSleepTimerCommand("tick"), 2500);
+  }
+  if (sleepWakeTimer && typeof sleepWakeTimer.unref === "function") sleepWakeTimer.unref();
+}
+
+function applySleepTimerReport(raw) {
+  const next = LumenSleepTimer.sanitizeReport(raw);
+  if (!next) return false;
+  sleepTimerState = next;
+  scheduleSleepTimerWake();
+  const key = JSON.stringify(LumenSleepTimer.trayEntries(next));
+  if (key !== sleepTrayKey) {
+    sleepTrayKey = key;
+    if (rebuildTrayMenu) {
+      try {
+        rebuildTrayMenu();
+      } catch (err) {
+        console.warn("Tray sleep timer notice:", err.message);
+      }
+    }
+  }
+  return true;
+}
+
+ipcMain.on("sleep:state", (event, raw) => {
+  // Only LUMEN's own window may report
+  if (win && !win.isDestroyed() && event && event.sender && event.sender !== win.webContents) return;
+  applySleepTimerReport(raw);
+});
+
+// ----------------------------------------------------
 // AUTO-UPDATER CONFIGURATION (GitHub Releases)
 // ----------------------------------------------------
 
@@ -2267,6 +2359,9 @@ module.exports = {
     sanitizeLyricOffsets,
     loadSettings,
     setupPowerMonitor,
-    getPowerState: () => ({ onBattery: onBatteryPower })
+    getPowerState: () => ({ onBattery: onBatteryPower }),
+    // LUMEN 4.2 — Sleep timer
+    sleepTimerTrayItem,
+    getSleepTimerState: () => ({ ...sleepTimerState })
   }
 };

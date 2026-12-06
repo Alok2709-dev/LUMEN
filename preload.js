@@ -77,5 +77,9 @@ contextBridge.exposeInMainWorld("lumen", {
   onSearchOpen: (callback) => ipcRenderer.on("search:open", () => callback()),
   // LUMEN 4.2 — Lyric card: the PNG (a data:image/png URL) is validated in main
   copyLyricCard: (dataUrl) => ipcRenderer.invoke("card:copy", dataUrl),
-  saveLyricCard: (dataUrl, title) => ipcRenderer.invoke("card:save", dataUrl, title)
+  saveLyricCard: (dataUrl, title) => ipcRenderer.invoke("card:save", dataUrl, title),
+  // LUMEN 4.2 — Sleep timer: the tray sets it ("off" | "15".."60" | "end-of-song" | "tick"),
+  // the renderer reports its state back so the tray stays in sync
+  onSleepTimerCommand: (callback) => ipcRenderer.on("sleep:command", (_e, command) => callback(command)),
+  reportSleepTimer: (state) => ipcRenderer.send("sleep:state", state)
 });

@@ -2682,3 +2682,138 @@ body.mode-pill .toast-pill.has-action .toast-action {
   gap: 6px;
   letter-spacing: 0.4px;
 }
+
+/* ==========================================================================
+   LUMEN 4.2 — Sleep timer: moon badge, Settings row, and the dim after it fires
+   ========================================================================== */
+
+/* Moon badge: beside the controls (out of the centred row, so nothing moves when it
+   appears) in Desktop / Ambient Lock, inside the Everywhere HUD. Not in the pill. */
+.control-buttons-row {
+  position: relative;
+}
+
+.sleep-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px 0 7px;
+  border-radius: 12px;
+  border: 1px solid rgba(var(--primary-rgb), 0.28);
+  background: rgba(var(--primary-rgb), 0.1);
+  color: #ffd885;
+  font-family: var(--font-body);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0.82;
+  transition: opacity 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.sleep-badge[hidden] {
+  display: none;
+}
+
+.sleep-badge:hover {
+  opacity: 1;
+  background: rgba(var(--primary-rgb), 0.18);
+  border-color: rgba(var(--primary-rgb), 0.5);
+}
+
+.sleep-badge .sleep-moon {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  fill: currentColor;
+}
+
+.control-buttons-row > .sleep-badge {
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.sleep-badge-hud {
+  height: 22px;
+  font-size: 9px;
+}
+
+.sleep-badge:focus-visible,
+.sleep-choice-btn:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+  opacity: 1;
+}
+
+/* Settings row: six choices in a 3 x 2 grid */
+.sleep-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sleep-choice-btn {
+  padding: 9px 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #cfc6bd;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.sleep-choice-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.sleep-choice-btn.active {
+  background: rgba(var(--primary-rgb), 0.16);
+  border-color: var(--primary-color);
+  color: #ffc043;
+}
+
+.sleep-timer-status {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+}
+
+/* After the timer fires: lyrics and glow fade down over ~3 s (opacity only, compositor
+   friendly; Everywhere stays transparent) until the user comes back or music plays */
+body.sleep-dim .screen-perimeter-glow,
+body.sleep-dim .cinematic-lyrics-engine,
+body.sleep-dim.constellation-on .constellation-canvas,
+body.sleep-dim.theme-scene-on .theme-scene-canvas {
+  opacity: 0.12;
+  transition: opacity 3s ease;
+}
+
+body.sleep-dim .album-hero,
+body.sleep-dim .player-controller,
+body.sleep-dim .ambient-clock-bar {
+  opacity: 0.35;
+  transition: opacity 3s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.sleep-dim .screen-perimeter-glow,
+  body.sleep-dim .cinematic-lyrics-engine,
+  body.sleep-dim.constellation-on .constellation-canvas,
+  body.sleep-dim.theme-scene-on .theme-scene-canvas,
+  body.sleep-dim .album-hero,
+  body.sleep-dim .player-controller,
+  body.sleep-dim .ambient-clock-bar {
+    transition: opacity 1s linear;
+  }
+}

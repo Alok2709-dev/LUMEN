@@ -193,6 +193,9 @@
           <button class="ctl-btn" id="quickSettingsBtn" title="Settings Panel">
             <svg viewBox="0 0 24 24" class="icon"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
+
+          <!-- LUMEN 4.2 — Sleep timer: moon badge (shown while a timer runs) -->
+          <button type="button" class="sleep-badge" id="sleepBadge" hidden><svg viewBox="0 0 24 24" class="sleep-moon" aria-hidden="true"><path d="M20.4 14.6A8.5 8.5 0 0 1 9.4 3.6a8.5 8.5 0 1 0 11 11z"/></svg><span class="sleep-badge-text"></span></button>
         </div>
 
       </section>
@@ -207,6 +210,8 @@
           <div class="hud-title" id="hudTitle">'87 Stingray</div>
           <div class="hud-artist" id="hudArtist">Tory Lanez</div>
         </div>
+        <!-- LUMEN 4.2 — Sleep timer: moon badge in the Everywhere HUD -->
+        <button type="button" class="sleep-badge sleep-badge-hud" id="hudSleepBadge" hidden><svg viewBox="0 0 24 24" class="sleep-moon" aria-hidden="true"><path d="M20.4 14.6A8.5 8.5 0 0 1 9.4 3.6a8.5 8.5 0 1 0 11 11z"/></svg><span class="sleep-badge-text"></span></button>
         <div class="hud-actions">
           <button class="hud-btn" id="hudPrev">⏮</button>
           <button class="hud-btn hud-play" id="hudPlay">▶</button>
@@ -571,6 +576,23 @@
             </div>
           </div>
 
+          <!-- LUMEN 4.2 — Sleep timer: Settings row (src/sleep-timer.js) -->
+          <div class="setting-group sleep-timer-group" id="sleepTimerGroup">
+            <div class="range-header">
+              <span class="setting-title" id="sleepTimerTitle">SLEEP TIMER</span>
+              <span class="range-val sleep-timer-status" id="sleepTimerStatus" role="timer" aria-labelledby="sleepTimerTitle">OFF</span>
+            </div>
+            <div class="sleep-choice-grid" id="sleepTimerChoices" role="group" aria-labelledby="sleepTimerTitle">
+              <button type="button" class="sleep-choice-btn active" data-sleep-choice="off" aria-pressed="true">Off</button>
+              <button type="button" class="sleep-choice-btn" data-sleep-choice="15" aria-pressed="false">15 min</button>
+              <button type="button" class="sleep-choice-btn" data-sleep-choice="30" aria-pressed="false">30 min</button>
+              <button type="button" class="sleep-choice-btn" data-sleep-choice="45" aria-pressed="false">45 min</button>
+              <button type="button" class="sleep-choice-btn" data-sleep-choice="60" aria-pressed="false">60 min</button>
+              <button type="button" class="sleep-choice-btn" data-sleep-choice="end-of-song" aria-pressed="false">End of song</button>
+            </div>
+            <p class="setting-hint" id="sleepTimerHint">Pauses your music after a while, then dims LUMEN. Also in the tray menu.</p>
+          </div>
+
           <!-- UNIVERSAL SYSTEM MEDIA (Zero-Setup) -->
           <div id="universalConfigSection" style="display: none;">
             <div class="setting-group">
@@ -841,6 +863,8 @@
   <script src="search-palette.js"></script>
   <!-- LUMEN 4.2 — Lyric card (before renderer.js, which wires it up) -->
   <script src="lyric-card.js"></script>
+  <!-- LUMEN 4.2 — Sleep timer -->
+  <script src="sleep-timer.js"></script>
   <script src="chameleon.js"></script>
   <script src="pill.js"></script>
   <script src="renderer.js"></script>

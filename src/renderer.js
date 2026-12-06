@@ -2520,6 +2520,7 @@ function setupEventListeners() {
 
   // Playback Controls
   const togglePlay = async () => {
+    if (sleepTimer) sleepTimer.userPlayPause(); // LUMEN 4.2 — Sleep timer: a manual play / pause cancels it
     isPlaying = !isPlaying;
     updatePlayPauseIcons(isPlaying);
 
@@ -2808,6 +2809,79 @@ function setupEventListeners() {
   window.lumen.onSpotifyTogglePlay(togglePlay);
   window.lumen.onSpotifyRemoteNext(nextTrack);
   window.lumen.onSpotifyRemotePrev(prevTrack);
+  initSleepTimer(); // LUMEN 4.2 — Sleep timer
+}
+
+// ----------------------------------------------------
+// LUMEN 4.2 — Sleep timer (src/sleep-timer.js)
+// ----------------------------------------------------
+// The timer pauses the active service with the play / pause button's own path (an
+// explicit "pause", never a toggle), then dims LUMEN. Not persisted: a restart clears it.
+
+let sleepTimer = null;
+
+// What is playing now (the demo preview is not real playback)
+function sleepTimerPlayback() {
+  if (demoMode || !currentTrack || !currentTrackKey) return { trackKey: null, playing: false };
+  return {
+    trackKey: currentTrackKey,
+    playing: !!isPlaying,
+    progressMs: localProgressMs,
+    durationMs: Number(currentTrack.durationMs) || 0 // 0: no timeline, end = track change
+  };
+}
+
+async function sleepTimerPause() {
+  let ok = false;
+  try {
+    if (activeMusicService === "apple-music") {
+      await window.lumen.controlAppleMusic("pause"); // throws if Music refused
+      ok = true;
+    } else if (activeMusicService === "universal") {
+      ok = !!(await serviceControl("pause"));
+    } else if (settings.connected) {
+      ok = (await runSpotifyAction(() => window.lumen.pauseSpotify())).ok;
+    }
+  } catch {
+    ok = false;
+  }
+  if (ok) {
+    isPlaying = false;
+    updatePlayPauseIcons(false);
+  }
+  setTimeout(() => pollActiveMusic(), 600);
+  return ok;
+}
+
+function openSleepTimerSettings() {
+  const tab = document.querySelector('.tab-btn[data-tab="tab-spotify"]');
+  if (tab && !tab.classList.contains("active")) tab.click();
+  $("settingsDrawer").classList.add("open");
+  const btn = document.querySelector("#sleepTimerChoices .active") || document.querySelector("[data-sleep-choice]");
+  if (btn) {
+    btn.focus({ preventScroll: true });
+    btn.scrollIntoView({ block: "nearest" });
+  }
+}
+
+function initSleepTimer() {
+  if (!window.LumenSleepTimer || sleepTimer) return;
+  sleepTimer = window.LumenSleepTimer.mount({
+    getPlayback: sleepTimerPlayback,
+    refreshPlayback: async () => {
+      await pollActiveMusic();
+      return sleepTimerPlayback();
+    },
+    pause: sleepTimerPause,
+    toast,
+    report: (state) => {
+      if (typeof window.lumen.reportSleepTimer === "function") window.lumen.reportSleepTimer(state);
+    },
+    openSettings: openSleepTimerSettings
+  });
+  if (typeof window.lumen.onSleepTimerCommand === "function") {
+    window.lumen.onSleepTimerCommand((command) => sleepTimer.command(command));
+  }
 }
 
 // ----------------------------------------------------
