@@ -63,6 +63,9 @@ let settings = {
   lyricFont: "syne", // "syne" | "manrope" | "serif"
   wordHighlight: true,
   estimatedWords: true,
+  // LUMEN 4.2 — Hinglish lyrics: Devanagari lyrics shown as "off" (original) |
+  // "latin" (Hinglish) | "both" (Hinglish + the original, small, under the current line)
+  lyricRomanize: "off",
   lyricOffset: 0, // seconds, LRC convention: positive = lyrics appear earlier (base for every song)
   lyricOffsets: {}, // per-song corrections on top of lyricOffset: { "artist|title": seconds }, LRU order
   chameleon: false, // Auto-Match Album Art colors
@@ -128,6 +131,8 @@ const LYRIC_STYLES = [
   "reel-3d", "cinematic", "minimal", "constellation",
   "sakura", "aurora", "fireflies", "bubbles", "rain"
 ];
+// LUMEN 4.2 — Hinglish lyrics: allowed values of settings.lyricRomanize
+const LYRIC_ROMANIZE_MODES = ["off", "latin", "both"];
 const LYRIC_OFFSET_LIMIT = 10; // seconds, either direction
 const LYRIC_OFFSETS_MAX_ENTRIES = 300;
 const LYRIC_OFFSET_KEY_MAX = 200;
@@ -165,6 +170,8 @@ const SETTINGS_VALIDATORS = {
   frameRateMode: (v) => (FRAME_RATE_MODES.includes(v) ? v : undefined),
   chameleon: (v) => !!v,
   vinylSpin: (v) => !!v,
+  // LUMEN 4.2 — Hinglish lyrics
+  lyricRomanize: (v) => (LYRIC_ROMANIZE_MODES.includes(v) ? v : undefined),
   lyricOffset: (v) => {
     const n = Number(v);
     if (!Number.isFinite(n)) return undefined;
@@ -209,6 +216,8 @@ function loadSettings() {
     // A hand-edited or older settings file must not break the lyric engine or the frame loop
     settings.lyricOffsets = sanitizeLyricOffsets(settings.lyricOffsets) || {};
     if (!FRAME_RATE_MODES.includes(settings.frameRateMode)) settings.frameRateMode = "auto";
+    // LUMEN 4.2 — Hinglish lyrics
+    if (!LYRIC_ROMANIZE_MODES.includes(settings.lyricRomanize)) settings.lyricRomanize = "off";
 
     // Safety: Always start in clickable, interactive Desktop window mode on launch
     settings.mode = "desktop";
@@ -736,6 +745,9 @@ function registerShortcuts() {
   globalShortcut.register("CommandOrControl+Alt+Left", async () => {
     if (win) win.webContents.send("spotify:remote-prev");
   });
+
+  // LUMEN 4.2 — Search & Play: Ctrl/⌘ + Alt + F opens the search palette from any app
+  registerSearchShortcut();
 }
 
 function createTrayIcon() {
@@ -783,11 +795,12 @@ function createTray() {
       trayIconInfo = { empty: icon.isEmpty() };
     }
     tray = new Tray(icon);
-    tray.setToolTip("LUMEN 4.1 by Alok Shukla — Lyric Themes Edition");
+    tray.setToolTip("LUMEN 4.2 by Alok Shukla — Search & Share Edition");
 
-    trayMenu = Menu.buildFromTemplate([
+    // LUMEN 4.2 — Sleep timer: the tray menu is rebuilt when the timer's labels change
+    const buildTrayMenu = () => Menu.buildFromTemplate([
       {
-        label: "LUMEN 4.1 by Alok Shukla",
+        label: "LUMEN 4.2 by Alok Shukla",
         enabled: false
       },
       { type: "separator" },
@@ -856,12 +869,20 @@ function createTray() {
         click: () => win && win.webContents.send("spotify:remote-prev")
       },
       { type: "separator" },
+      sleepTimerTrayItem(), // LUMEN 4.2 — Sleep timer submenu
+      { type: "separator" },
       {
         label: "Quit LUMEN",
         click: () => app.quit()
       }
     ]);
 
+    trayMenu = buildTrayMenu();
+    // LUMEN 4.2 — Sleep timer: rebuild (radio state and labels come from the current state)
+    rebuildTrayMenu = () => {
+      trayMenu = buildTrayMenu();
+      tray.setContextMenu(trayMenu);
+    };
     tray.setContextMenu(trayMenu);
     tray.on("double-click", () => {
       if (!win) return;
@@ -1031,6 +1052,9 @@ ipcMain.handle("settings:save", (_e, patch) => {
   const displayChanged = "displayId" in clean && clean.displayId !== settings.displayId;
 
   Object.assign(settings, clean);
+
+  // LUMEN 4.2 — Search & Play: the global search shortcut follows its setting
+  if ("searchGlobalShortcut" in clean) registerSearchShortcut();
 
   if ("launchAtLogin" in clean) {
     try {
@@ -1776,6 +1800,190 @@ function setupPowerMonitor(monitor = powerMonitor, notify = sendPowerState) {
 }
 
 // ----------------------------------------------------
+// LUMEN 4.2 — Search & Play (PRO): Ctrl/⌘+K palette (search-service.js)
+// ----------------------------------------------------
+// Spotify search / play / queue (the tokens never leave this process), Apple Music
+// library search and play on macOS, and hand-offs to the listener's own player. The
+// renderer never sends a URL: search-service.js builds hand-off URLs from an allowlisted
+// target and a cleaned query. Every handler re-checks PRO (the trial counts) and only
+// passes the fields it expects.
+
+const SEARCH_HANDOFF_SETTINGS = ["auto", "spotify", "apple-music", "youtube-music"];
+Object.assign(SETTINGS_VALIDATORS, {
+  searchHandoff: (v) => (SEARCH_HANDOFF_SETTINGS.includes(v) ? v : undefined), // "Search opens in"
+  searchGlobalShortcut: (v) => (typeof v === "boolean" ? v : undefined) // Ctrl/⌘ + Alt + F
+});
+
+const searchService = require("./search-service").createSearchService({
+  fetch: (url, init) => fetch(url, init),
+  getToken: () => spotifyToken(),
+  getAuthError: () => spotifyAuthError,
+  classifySpotifyError,
+  spotifyErrorMessage,
+  spotifyErrorText,
+  execFile,
+  openExternal: (url) => shell.openExternal(url),
+  platform: process.platform,
+  hostname: (() => {
+    try {
+      return os.hostname();
+    } catch {
+      return "";
+    }
+  })()
+});
+
+const SEARCH_PRO_REQUIRED = { ok: false, code: "pro-required", error: "Search & Play is a LUMEN Pro feature." };
+
+function searchHandler(run) {
+  return async (_e, req) => {
+    if (!canUseProModes()) return { ...SEARCH_PRO_REQUIRED };
+    if (!req || typeof req !== "object" || Array.isArray(req)) return { ok: false, code: "invalid", error: "Invalid search request." };
+    try {
+      return await run(req);
+    } catch (err) {
+      console.warn("Search notice:", err && err.message);
+      return { ok: false, code: "failed", error: "Search failed. Try again." };
+    }
+  };
+}
+
+ipcMain.handle("search:spotify", searchHandler((req) => searchService.spotifySearch({ query: req.query, offset: req.offset })));
+ipcMain.handle("search:spotify-play", searchHandler((req) => searchService.spotifyPlay({ uri: req.uri, action: req.action })));
+ipcMain.handle("search:apple-music", searchHandler((req) => searchService.appleMusicSearch({ query: req.query })));
+ipcMain.handle("search:apple-music-play", searchHandler((req) => searchService.appleMusicPlay({ id: req.id })));
+ipcMain.handle("search:handoff", searchHandler((req) => searchService.handoff({ target: req.target, query: req.query, trackId: req.trackId })));
+
+// Ctrl/⌘ + Alt + F (free among LUMEN's Ctrl/⌘ + Alt shortcuts): bring LUMEN forward with
+// the palette open. Off by default (it is system-wide, and Cmd+Opt+F is Replace in many
+// editors): "Search from anywhere" in the palette turns it on.
+const SEARCH_SHORTCUT = "CommandOrControl+Alt+F";
+
+function registerSearchShortcut() {
+  try {
+    globalShortcut.unregister(SEARCH_SHORTCUT);
+  } catch {}
+  if (settings.searchGlobalShortcut !== true) return false; // opt-in: Cmd+Opt+F is Replace in many editors
+  try {
+    return globalShortcut.register(SEARCH_SHORTCUT, () => {
+      if (!win || win.isDestroyed()) return;
+      if (win.isMinimized()) win.restore();
+      win.show();
+      // macOS: become the active app, or the palette can't take the keyboard
+      if (process.platform === "darwin") {
+        try {
+          app.focus({ steal: true });
+        } catch {}
+      }
+      win.focus();
+      win.webContents.send("search:open");
+    });
+  } catch (err) {
+    console.warn("Search shortcut notice:", err.message);
+    return false;
+  }
+}
+
+// ----------------------------------------------------
+// LUMEN 4.2 — Lyric card: copy / save the PNG the renderer drew (lyric-card-main.js)
+// ----------------------------------------------------
+// card:copy (dataUrl) and card:save (dataUrl, title). The data URL is checked before it
+// reaches the clipboard or the disk (PNG signature, ≤ 12 MB, ≤ 2160 x 2700); the title
+// only becomes the dialog's sanitized default name "LUMEN - <title>.png".
+
+require("./lyric-card-main").registerLyricCardIpc({
+  ipcMain,
+  nativeImage,
+  clipboard: require("electron").clipboard,
+  dialog: require("electron").dialog,
+  getWindow: () => win,
+  getDefaultDir: () => app.getPath("pictures")
+});
+
+// ----------------------------------------------------
+// LUMEN 4.2 — Sleep timer (src/sleep-timer.js)
+// ----------------------------------------------------
+// The renderer owns the timer (it is not persisted). The tray's "Sleep Timer" submenu asks
+// the renderer to set it ("sleep:command"); the renderer reports its state back
+// ("sleep:state") so the radio items and the minutes left stay in sync. Main also wakes a
+// hidden (throttled) window when a timer is due, and every few seconds for "end of song".
+
+const LumenSleepTimer = require("./src/sleep-timer.js");
+
+let sleepTimerState = LumenSleepTimer.sanitizeReport({ mode: "off" });
+let sleepTrayKey = "";
+let sleepWakeTimer = null;
+let rebuildTrayMenu = null; // set by createTray
+
+function sleepTimerTrayItem() {
+  return {
+    id: "sleep-timer",
+    label: "Sleep Timer",
+    submenu: LumenSleepTimer.trayEntries(sleepTimerState).map((entry) => ({
+      id: `sleep-${entry.value}`,
+      label: entry.label,
+      type: "radio",
+      checked: entry.checked,
+      click: () => sendSleepTimerCommand(entry.value)
+    }))
+  };
+}
+
+function sendSleepTimerCommand(command) {
+  if (!LumenSleepTimer.isCommand(command)) return false;
+  if (command !== "tick") sleepTrayKey = ""; // the answer always rebuilds the tray
+  if (!win || win.isDestroyed()) {
+    applySleepTimerReport(sleepTimerState); // no window to set it: put the radio back
+    return false;
+  }
+  win.webContents.send("sleep:command", command);
+  return true;
+}
+
+function scheduleSleepTimerWake() {
+  if (sleepWakeTimer) {
+    clearTimeout(sleepWakeTimer);
+    clearInterval(sleepWakeTimer);
+    sleepWakeTimer = null;
+  }
+  const st = sleepTimerState;
+  if (st.mode === "minutes") {
+    sleepWakeTimer = setTimeout(() => {
+      sleepWakeTimer = null;
+      sendSleepTimerCommand("tick");
+    }, st.remainingMs + 250);
+  } else if (st.mode === "end-of-song") {
+    sleepWakeTimer = setInterval(() => sendSleepTimerCommand("tick"), 2500);
+  }
+  if (sleepWakeTimer && typeof sleepWakeTimer.unref === "function") sleepWakeTimer.unref();
+}
+
+function applySleepTimerReport(raw) {
+  const next = LumenSleepTimer.sanitizeReport(raw);
+  if (!next) return false;
+  sleepTimerState = next;
+  scheduleSleepTimerWake();
+  const key = JSON.stringify(LumenSleepTimer.trayEntries(next));
+  if (key !== sleepTrayKey) {
+    sleepTrayKey = key;
+    if (rebuildTrayMenu) {
+      try {
+        rebuildTrayMenu();
+      } catch (err) {
+        console.warn("Tray sleep timer notice:", err.message);
+      }
+    }
+  }
+  return true;
+}
+
+ipcMain.on("sleep:state", (event, raw) => {
+  // Only LUMEN's own window may report
+  if (win && !win.isDestroyed() && event && event.sender && event.sender !== win.webContents) return;
+  applySleepTimerReport(raw);
+});
+
+// ----------------------------------------------------
 // AUTO-UPDATER CONFIGURATION (GitHub Releases)
 // ----------------------------------------------------
 
@@ -2152,6 +2360,9 @@ module.exports = {
     sanitizeLyricOffsets,
     loadSettings,
     setupPowerMonitor,
-    getPowerState: () => ({ onBattery: onBatteryPower })
+    getPowerState: () => ({ onBattery: onBatteryPower }),
+    // LUMEN 4.2 — Sleep timer
+    sleepTimerTrayItem,
+    getSleepTimerState: () => ({ ...sleepTimerState })
   }
 };

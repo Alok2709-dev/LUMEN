@@ -1,0 +1,200 @@
+/* ==========================================================================
+   LUMEN 4.2 — Hinglish lyrics
+   LUMEN by Alok Shukla
+   --------------------------------------------------------------------------
+   Settings > Lyrics > Hindi lyrics (Original / Hinglish / Both) and, for
+   "Both", the original Devanagari line in small type under the current line
+   (#lyricOriginal, filled by renderer.js from src/romanize.js).
+   ========================================================================== */
+
+:root {
+  /* Devanagari faces after the Latin UI font: Windows (Nirmala UI, Mangal),
+     macOS (Kohinoor Devanagari, Devanagari Sangam MN), Linux (Noto) */
+  --font-devanagari: 'Nirmala UI', 'Kohinoor Devanagari', 'Devanagari Sangam MN', 'Noto Sans Devanagari', 'Mangal';
+}
+
+/* ---------- The original line under the current one ("Both") ---------- */
+
+.lyric-original {
+  display: none;
+}
+
+body.lyrics-romanize-both .lyric-original {
+  display: block;
+  max-width: min(92%, 760px);
+  margin-top: 12px;
+  font-family: 'DM Sans', var(--font-devanagari), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: calc(var(--lyric-size) * 0.42);
+  font-weight: 500;
+  line-height: 1.55;
+  letter-spacing: 0.01em;
+  color: rgba(255, 220, 178, 0.6);
+  text-shadow: 0 0 18px rgba(var(--primary-rgb), 0.22);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+/* A song with Devanagari lines keeps the row while an English line plays, so the
+   lyrics don't jump up and down between lines */
+body.lyrics-romanize-both .lyric-original.reserve {
+  min-height: 1.55em;
+}
+
+body.lyrics-romanize-both .lyric-original:empty:not(.reserve) {
+  display: none;
+}
+
+.lyric-original.line-enter {
+  animation: lumen-original-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes lumen-original-in {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Over other apps (Everywhere) and full screen (Ambient Lock): bigger like the
+   current line, with a soft shadow so it stays readable on any wallpaper */
+body.mode-everywhere.lyrics-romanize-both .lyric-original,
+body.mode-ambient-lock.lyrics-romanize-both .lyric-original {
+  font-size: calc(var(--lyric-size) * 0.5);
+  margin-top: 14px;
+}
+
+body.mode-everywhere.lyrics-romanize-both .lyric-original {
+  color: rgba(255, 228, 196, 0.78);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 22px rgba(0, 0, 0, 0.45);
+}
+
+/* Constellation: cool starlight instead of amber */
+body.lyrics-romanize-both .style-constellation .lyric-original {
+  color: rgba(214, 222, 255, 0.56);
+  text-shadow: 0 0 16px rgba(var(--secondary-rgb), 0.22);
+}
+
+/* Short windows (down to the 800x560 minimum): "Both" adds a row, so in songs
+   with Devanagari lines the dim previous line makes room for it and the gaps
+   tighten. The stack then takes about the same height as Original. */
+@media (max-height: 680px) {
+  body.mode-desktop.lyrics-romanize-both .lyric-original {
+    margin-top: 6px;
+    font-size: calc(var(--lyric-size) * 0.38);
+    line-height: 1.45;
+  }
+
+  body.mode-desktop.lyrics-romanize-both .lyric-original.reserve {
+    min-height: 1.45em;
+  }
+
+  body.mode-desktop.lyrics-romanize-both .cinematic-lyrics-engine:has(.lyric-original.reserve) .lyric-prev {
+    display: none;
+  }
+
+  body.mode-desktop.lyrics-romanize-both .cinematic-lyrics-engine:has(.lyric-original.reserve) .lyric-next {
+    margin-top: 8px;
+  }
+}
+
+/* Desktop windows up to the default 740 px height: a romanized line that wraps to a
+   third row is set 15% smaller (renderer.js fitRomanizedLine sets the class and
+   --romanize-fit-size, measuring with transitions off) */
+@media (max-height: 760px) {
+  body.mode-desktop .cinematic-lyrics-engine.romanize-fit {
+    --lyric-size: var(--romanize-fit-size);
+  }
+}
+
+.lyric-current.romanize-measuring,
+.lyric-current.romanize-measuring * {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyric-original.line-enter {
+    animation: none;
+  }
+}
+
+/* ---------- Settings > Lyrics > Hindi lyrics ---------- */
+
+.romanize-choice-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.romanize-choice-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 10px 6px 9px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #ddd;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.romanize-choice-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.romanize-choice-btn.active {
+  background: rgba(var(--primary-rgb), 0.16);
+  border-color: var(--primary-color);
+  box-shadow: 0 0 14px rgba(var(--primary-rgb), 0.18);
+}
+
+.romanize-choice-btn:focus {
+  outline: none;
+}
+
+.romanize-choice-btn:focus-visible {
+  outline: 2px solid var(--gold-mid, #ffb834);
+  outline-offset: 2px;
+}
+
+.romanize-sample {
+  font-family: 'DM Sans', var(--font-devanagari), sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #ffe2b8;
+  white-space: nowrap;
+}
+
+.romanize-sample-sub {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 220, 178, 0.62);
+  margin-left: 2px;
+}
+
+.romanize-choice-btn.active .romanize-sample {
+  color: #fff3df;
+  text-shadow: 0 0 14px rgba(var(--primary-rgb), 0.55);
+}
+
+.romanize-name {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #a39990;
+}
+
+.romanize-choice-btn.active .romanize-name {
+  color: #ffc043;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .romanize-choice-btn {
+    transition: none;
+  }
+}

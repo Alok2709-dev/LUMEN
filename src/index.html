@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self' https://fonts.gstatic.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' https: data:; script-src 'self' 'unsafe-inline'; connect-src https://api.spotify.com https://accounts.spotify.com https://lrclib.net https://fonts.googleapis.com https://fonts.gstatic.com;">
-  <title>LUMEN 4.1</title>
+  <title>LUMEN 4.2</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,700;1,400;1,700&family=Manrope:wght@400;500;600;700;800&family=Syne:wght@700;800&family=Playfair+Display:ital,wght@1,600;1,700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&display=swap" rel="stylesheet">
@@ -15,6 +15,12 @@
   <link rel="stylesheet" href="themes/fireflies.css">
   <link rel="stylesheet" href="themes/bubbles.css">
   <link rel="stylesheet" href="themes/rain.css">
+  <!-- LUMEN 4.2 — Hinglish lyrics -->
+  <link rel="stylesheet" href="romanize.css">
+  <!-- LUMEN 4.2 — Search & Play (PRO) -->
+  <link rel="stylesheet" href="search-palette.css">
+  <!-- LUMEN 4.2 — Lyric card: right-click / C menu -->
+  <link rel="stylesheet" href="lyric-card.css">
 </head>
 <body class="mode-desktop">
   <div class="app-container" id="appContainer">
@@ -40,7 +46,7 @@
       <div class="brand">
         <span class="brand-orb"></span>
         <span class="brand-title">LUMEN</span>
-        <span class="brand-badge">4.1</span>
+        <span class="brand-badge">4.2</span>
         <span class="brand-author">by Alok Shukla</span>
       </div>
 
@@ -118,6 +124,9 @@
           <span class="kinetic-hero-word">baby</span>
         </div>
         
+        <!-- LUMEN 4.2 — Hinglish lyrics: the original line, under the current one ("Both") -->
+        <div class="lyric-line lyric-original" id="lyricOriginal" lang="hi"></div>
+
         <div class="lyric-line lyric-next" id="lyricNext"></div>
 
         <div class="lyrics-meta-pill">
@@ -184,6 +193,9 @@
           <button class="ctl-btn" id="quickSettingsBtn" title="Settings Panel">
             <svg viewBox="0 0 24 24" class="icon"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
+
+          <!-- LUMEN 4.2 — Sleep timer: moon badge (shown while a timer runs) -->
+          <button type="button" class="sleep-badge" id="sleepBadge" hidden><svg viewBox="0 0 24 24" class="sleep-moon" aria-hidden="true"><path d="M20.4 14.6A8.5 8.5 0 0 1 9.4 3.6a8.5 8.5 0 1 0 11 11z"/></svg><span class="sleep-badge-text"></span></button>
         </div>
 
       </section>
@@ -198,6 +210,8 @@
           <div class="hud-title" id="hudTitle">'87 Stingray</div>
           <div class="hud-artist" id="hudArtist">Tory Lanez</div>
         </div>
+        <!-- LUMEN 4.2 — Sleep timer: moon badge in the Everywhere HUD -->
+        <button type="button" class="sleep-badge sleep-badge-hud" id="hudSleepBadge" hidden><svg viewBox="0 0 24 24" class="sleep-moon" aria-hidden="true"><path d="M20.4 14.6A8.5 8.5 0 0 1 9.4 3.6a8.5 8.5 0 1 0 11 11z"/></svg><span class="sleep-badge-text"></span></button>
         <div class="hud-actions">
           <button class="hud-btn" id="hudPrev">⏮</button>
           <button class="hud-btn hud-play" id="hudPlay">▶</button>
@@ -443,6 +457,26 @@
             </div>
           </div>
 
+          <!-- LUMEN 4.2 — Hinglish lyrics: Settings > Lyrics > Hindi lyrics -->
+          <div class="setting-group romanize-setting">
+            <span class="setting-title" id="romanizeTitle">HINDI LYRICS <span class="new-tag">NEW</span></span>
+            <div class="romanize-choice-row" role="radiogroup" aria-labelledby="romanizeTitle" aria-describedby="romanizeHint">
+              <button type="button" class="romanize-choice-btn active" role="radio" aria-checked="true" data-romanize="off">
+                <span class="romanize-sample" lang="hi" aria-hidden="true">दिल</span>
+                <span class="romanize-name">Original</span>
+              </button>
+              <button type="button" class="romanize-choice-btn" role="radio" aria-checked="false" tabindex="-1" data-romanize="latin">
+                <span class="romanize-sample" aria-hidden="true">dil</span>
+                <span class="romanize-name">Hinglish</span>
+              </button>
+              <button type="button" class="romanize-choice-btn" role="radio" aria-checked="false" tabindex="-1" data-romanize="both">
+                <span class="romanize-sample" aria-hidden="true">dil <span class="romanize-sample-sub" lang="hi">दिल</span></span>
+                <span class="romanize-name">Both</span>
+              </button>
+            </div>
+            <p class="setting-hint" id="romanizeHint">Shows Hindi lyrics written in Devanagari in Latin letters, the way you'd type them (<i>pyaar</i>, <i>zindagi</i>, <i>aankhen</i>). <b>Both</b> keeps the original in small type under the current line. Spelled on this computer by rules, so the odd word may look unusual. Timing doesn't change, and other languages stay as they are.</p>
+          </div>
+
           <div class="setting-group">
             <div class="range-header">
               <span class="setting-title">LYRICS SYNC OFFSET</span>
@@ -467,6 +501,8 @@
               <button class="btn-secondary" id="lyricSongOffsetPlus" title="This song's lyrics appear 0.5s earlier">+0.5s</button>
             </div>
             <p class="setting-hint">Lyrics running late? Press <b>+0.5s</b>. Too early? Press <b>−0.5s</b>. Nudges under the lyrics, in the Dynamic Pill and the <b>[</b> / <b>]</b> keys are remembered for each song and come back the next time it plays (click the SYNC value under the lyrics to clear it). Tip: click the previous or next lyric line to jump there.</p>
+            <!-- LUMEN 4.2 — Lyric card -->
+            <p class="setting-hint">Share a line: right-click the current lyric line (or press <b>C</b>) to copy or save it as a lyric card.</p>
           </div>
 
           <div class="setting-group toggle-row">
@@ -538,6 +574,23 @@
                 <span>System Media</span>
               </button>
             </div>
+          </div>
+
+          <!-- LUMEN 4.2 — Sleep timer: Settings row (src/sleep-timer.js) -->
+          <div class="setting-group sleep-timer-group" id="sleepTimerGroup">
+            <div class="range-header">
+              <span class="setting-title" id="sleepTimerTitle">SLEEP TIMER</span>
+              <span class="range-val sleep-timer-status" id="sleepTimerStatus" role="timer" aria-labelledby="sleepTimerTitle">OFF</span>
+            </div>
+            <div class="sleep-choice-grid" id="sleepTimerChoices" role="group" aria-labelledby="sleepTimerTitle">
+              <button type="button" class="sleep-choice-btn active" data-sleep-choice="off" aria-pressed="true">Off</button>
+              <button type="button" class="sleep-choice-btn" data-sleep-choice="15" aria-pressed="false">15 min</button>
+              <button type="button" class="sleep-choice-btn" data-sleep-choice="30" aria-pressed="false">30 min</button>
+              <button type="button" class="sleep-choice-btn" data-sleep-choice="45" aria-pressed="false">45 min</button>
+              <button type="button" class="sleep-choice-btn" data-sleep-choice="60" aria-pressed="false">60 min</button>
+              <button type="button" class="sleep-choice-btn" data-sleep-choice="end-of-song" aria-pressed="false">End of song</button>
+            </div>
+            <p class="setting-hint" id="sleepTimerHint">Pauses your music after a while, then dims LUMEN. Also in the tray menu.</p>
           </div>
 
           <!-- UNIVERSAL SYSTEM MEDIA (Zero-Setup) -->
@@ -638,7 +691,7 @@
               <div class="update-info">
                 <div class="update-version-row">
                   <span class="update-tag">CURRENT VERSION</span>
-                  <span class="update-version" id="appVersionLabel">v4.1.0</span>
+                  <span class="update-version" id="appVersionLabel">v4.2.0</span>
                 </div>
                 <div class="update-status-text" id="updateStatusText">Ready to check for updates</div>
                 <div class="update-progress-bar" id="updateProgressBar" style="display: none;">
@@ -734,7 +787,7 @@
       </div>
 
       <div class="drawer-footer">
-        <span>LUMEN 4.1 by Alok Shukla · Lyric Themes Edition</span>
+        <span>LUMEN 4.2 by Alok Shukla · Search &amp; Share Edition</span>
       </div>
 
     </aside>
@@ -804,6 +857,14 @@
   <script src="themes/fireflies.js"></script>
   <script src="themes/bubbles.js"></script>
   <script src="themes/rain.js"></script>
+  <!-- LUMEN 4.2 — Hinglish lyrics (before renderer.js) -->
+  <script src="romanize.js"></script>
+  <!-- LUMEN 4.2 — Search & Play (PRO): Ctrl/⌘+K palette -->
+  <script src="search-palette.js"></script>
+  <!-- LUMEN 4.2 — Lyric card (before renderer.js, which wires it up) -->
+  <script src="lyric-card.js"></script>
+  <!-- LUMEN 4.2 — Sleep timer -->
+  <script src="sleep-timer.js"></script>
   <script src="chameleon.js"></script>
   <script src="pill.js"></script>
   <script src="renderer.js"></script>

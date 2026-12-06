@@ -1,4 +1,4 @@
-# LUMEN 4.1 by Alok Shukla — "Lyric Themes" Edition
+# LUMEN 4.2 by Alok Shukla — "Search & Share" Edition
 
 > A cinematic desktop music companion for Windows 10/11 and macOS featuring **Reel 3D Kinetic Lyrics**, the new **Cosmic Constellation** lyrics theme, **Chameleon album-art glow**, a **Dynamic Pill** around the MacBook notch, **Music-Reactive Screen Perimeter Glow**, **Transparent Fullscreen Overlay (Everywhere Mode)**, and **Spotify, Apple Music & zero-setup System Media** playback sync.
 
@@ -6,7 +6,18 @@ Inspired by aesthetic Instagram Reels, LUMEN transforms your entire display into
 
 ---
 
-## 🆕 What's New in 4.1
+## 🆕 What's New in 4.2
+
+- 🔎 **Search & Play** (LUMEN Pro, press `Ctrl/⌘ + K`): type a song, artist or a line you remember and play it.
+  - **Spotify Premium (connected):** results play right away, or are added to the queue.
+  - **Apple Music on macOS:** searches your library and plays from it.
+  - **Everyone else, including free Spotify:** LUMEN finds the song on LRCLIB and opens it in the app you choose (Spotify, Apple Music or YouTube Music). It tells you honestly when LUMEN can't follow that app and offers *Use System Media*, so the lyrics still sync.
+  - **Search from anywhere:** an optional system-wide `Ctrl/⌘ + Alt + F` shortcut, off by default.
+- 🇮🇳 **Hinglish lyrics** (Settings ➔ Lyrics ➔ Hindi lyrics): show Hindi (Devanagari) lyrics as *Original*, *Hinglish* (romanized, e.g. "Tum hi ho") or *Both*. Word timing and tap-to-seek work the same in every style.
+- 🖼️ **Lyric cards**: right-click the current lyric line, or press `C`, to copy or save a 1080 × 1350 image of it. The line is set in your lyric style's font over a blurred backdrop of the album art, with the song and artist. Hindi and Hinglish lines are supported.
+- 🌙 **Sleep timer** (Settings ➔ Music Service, or the tray menu): 15, 30, 45 or 60 minutes, or *End of this song*. LUMEN gently pauses the music and dims the lights. It never changes your volume, and any manual play or pause cancels it.
+
+## ✨ What's New in 4.1
 
 - 🎨 **Five new lyric themes** (Settings ➔ Lyrics): each one draws its own animated scene behind the lyrics, follows your colors (and Chameleon album colors), stays light in Everywhere mode and goes calm and still with reduced motion.
   - 🌸 **Sakura Bloom**: cherry blossoms drift through a spring night while every sung word blooms in soft blush light.
@@ -155,11 +166,13 @@ LUMEN/
 ├── mac-updater.js      # macOS in-place updater (download, verify, swap LUMEN.app, relaunch)
 ├── mac-notch.js        # Measures the real MacBook notch so the Dynamic Pill wraps around it
 ├── win-taskbar.js      # Windows taskbar thumbnail buttons (Previous / Play-Pause / Next) and jump list
+├── search-service.js   # 4.2 Search & Play: Spotify / Apple Music search + play, safe hand-off URLs
+├── lyric-card-main.js  # 4.2 Lyric cards: validated copy to clipboard / save dialog
 ├── preload.js          # Secure Context Bridge exposing typed lumen API to renderer
 ├── package.json        # Dependencies & electron-builder installer configuration
 ├── README.md           # Documentation & beginner guide
 ├── build/              # App icons (icon.icns / icon.ico / icon.png)
-├── scripts/            # CI smoke tests (Windows, macOS) and the icon generator (scripts/icon)
+├── scripts/            # CI smoke tests (Windows, macOS), unit tests (scripts/test, `node --test scripts/test/`) and the icon generator (scripts/icon)
 ├── docs/               # Official website (GitHub Pages)
 └── src/
     ├── index.html      # HTML structure (Perimeter glow, titlebar, lyrics engine, HUD, settings drawer)
@@ -167,6 +180,10 @@ LUMEN/
     ├── constellation.js# Cosmic Constellation starfield (canvas, audio-reactive)
     ├── lyric-themes.js # Lyric theme host: themes register themselves and draw their own scene
     ├── themes/         # LUMEN 4.1 lyric themes (one .js scene + one .css per theme)
+    ├── search-palette.js / .css # 4.2 Search & Play command palette (Ctrl/⌘ + K)
+    ├── romanize.js / .css       # 4.2 Hinglish: Devanagari ➔ readable Latin (romanized) lyrics
+    ├── lyric-card.js / .css     # 4.2 Lyric card renderer (canvas) and its menu
+    ├── sleep-timer.js           # 4.2 Sleep timer state machine
     ├── chameleon.js    # Album-art palette extraction + smooth color morphing
     ├── pill.js         # Dynamic Pill mini player (notch island / top-center capsule)
     ├── pill.css        # Dynamic Pill + vinyl artwork styles

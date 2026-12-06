@@ -1,7 +1,7 @@
 {
   "name": "lumen-desktop",
-  "version": "4.1.0",
-  "description": "LUMEN 4.1 by Alok Shukla — Lyric Themes Edition: five new lyric themes (Sakura Bloom, Aurora Veil, Firefly Meadow, Bubble Pop, Rainy Window), notch-native Dynamic Pill, tap-to-seek lyrics, Constellation, Chameleon album-art glow, Universal System Media, Spotify & Apple Music",
+  "version": "4.2.0",
+  "description": "LUMEN 4.2 by Alok Shukla — Search & Share Edition: PRO Search & Play (Ctrl/Cmd+K), Hinglish lyrics, lyric cards, sleep timer, five new lyric themes (Sakura Bloom, Aurora Veil, Firefly Meadow, Bubble Pop, Rainy Window), notch-native Dynamic Pill, tap-to-seek lyrics, Constellation, Chameleon album-art glow, Universal System Media, Spotify & Apple Music",
   "main": "main.js",
   "license": "MIT",
   "author": "Alok Shukla <alokshukla2309@gmail.com>",
@@ -44,6 +44,8 @@
       "mac-notch.js",
       "mac-updater.js",
       "win-taskbar.js",
+      "search-service.js",
+      "lyric-card-main.js",
       "preload.js",
       "src/**/*",
       "package.json"

@@ -777,18 +777,21 @@ function renderCinematicLyrics(progressSec) {
   if (lineKey !== lyricRenderKey || renderedLineRef !== current) {
     lyricRenderKey = lineKey;
     renderedLineRef = current;
-    setTextIfChanged("lyricPrev", prev ? prev.text : "");
-    setTextIfChanged("lyricNext", next ? next.text : "");
+    // LUMEN 4.2 — Hinglish lyrics: the text shown (timing keeps using current.text)
+    const shownText = lyricDisplayText(current.text);
+    setTextIfChanged("lyricPrev", prev ? lyricDisplayText(prev.text) : "");
+    setTextIfChanged("lyricNext", next ? lyricDisplayText(next.text) : "");
     // Tap-to-seek targets (a neighbour sharing the current line's timestamp can't be reached)
     renderedPrevLine = prev && prev.time !== current.time ? prev : null;
     renderedNextLine = next && next.time !== current.time ? next : null;
     refreshSeekableLines();
-    buildLyricLine(current.text, styleMode);
+    buildLyricLine(shownText, styleMode);
+    setLyricOriginal(current.text, shownText); // LUMEN 4.2 — Hinglish lyrics ("both")
     renderedActiveWord = -2;
     if (themeHost && themeHost.active) {
-      themeHost.line({ text: current.text, index: activeIndex, wordCount: renderedWordEls.length });
+      themeHost.line({ text: shownText, index: activeIndex, wordCount: renderedWordEls.length });
     }
-    if (dynamicPill) dynamicPill.setLyric(current.text, pillLyricMeta(current));
+    if (dynamicPill) dynamicPill.setLyric(shownText, pillLyricMeta(current));
   }
 
   // Active word interpolation (class toggles only when the index changes)
@@ -838,6 +841,157 @@ function refreshConstellationAnchors() {
     themeHost.setAnchors(wordAnchorsFor(themeHost.canvas));
   }
 }
+
+// ----------------------------------------------------
+// LUMEN 4.2 — Hinglish lyrics (romanized Hindi, src/romanize.js)
+// ----------------------------------------------------
+// settings.lyricRomanize: "off" shows lyrics as written, "latin" shows Devanagari lines
+// in Latin letters (Hinglish), "both" adds the original line in small type under the
+// current one. Display only: lyricLines, timing and tap-to-seek keep the original text,
+// and a romanized line has exactly as many words as the original (the sung word is timed
+// by its index). A line is romanized once, when it is first shown (capped cache), never
+// per animation frame.
+const LYRIC_ROMANIZE_MODES = ["off", "latin", "both"];
+const LYRIC_ROMANIZE_LABELS = { off: "original script", latin: "Hinglish", both: "Hinglish + original" };
+const lyricRomanizer = window.LumenRomanize || null;
+const romanizedLines = lyricRomanizer ? lyricRomanizer.createLineCache(600) : null;
+let lyricRomanizeMode = "off";
+let shownOriginalText = null;
+let romanizeScannedLines = null; // lyricLines last checked for Devanagari
+let romanizeSongHasDevanagari = false;
+
+function getLyricRomanizeMode() {
+  return LYRIC_ROMANIZE_MODES.includes(settings.lyricRomanize) ? settings.lyricRomanize : "off";
+}
+
+// The text LUMEN shows for a lyric line
+function lyricDisplayText(text) {
+  const raw = typeof text === "string" ? text : "";
+  if (lyricRomanizeMode === "off" || !romanizedLines || !lyricRomanizer.hasDevanagari(raw)) return raw;
+  try {
+    return romanizedLines.get(raw);
+  } catch (err) {
+    console.warn("Hinglish lyrics: line left as written:", err);
+    return raw;
+  }
+}
+
+// "both": the original line under the current one, only when that line was romanized.
+// A song with Devanagari lines keeps that row while an English line plays (.reserve),
+// so the lyrics don't jump between lines.
+function setLyricOriginal(rawText, shownText) {
+  fitRomanizedLine(rawText, shownText);
+  const el = $("lyricOriginal");
+  if (!el) return;
+  if (lyricLines !== romanizeScannedLines) {
+    romanizeScannedLines = lyricLines;
+    romanizeSongHasDevanagari = !!lyricRomanizer &&
+      lyricLines.some((line) => line && lyricRomanizer.hasDevanagari(line.text));
+  }
+  el.classList.toggle("reserve", lyricRomanizeMode === "both" && romanizeSongHasDevanagari);
+  const original = lyricRomanizeMode === "both" && rawText !== shownText ? String(rawText).trim() : "";
+  if (original === shownOriginalText) return;
+  shownOriginalText = original;
+  el.textContent = original;
+  el.classList.remove("line-enter");
+  if (original) {
+    void el.offsetWidth; // restart the fade-in (once per line change)
+    el.classList.add("line-enter");
+  }
+}
+
+// Desktop windows up to the default height (740 px, down to the 800x560 minimum):
+// Latin spelling is wider than Devanagari, so a long romanized line can wrap to a third
+// row and push into the title and the controls. Such a line is set 15% smaller (all
+// rows of the lyrics view: romanize.css swaps --lyric-size for --romanize-fit-size, only
+// while the window is that short and in Desktop mode). Measured with transitions off
+// (.romanize-measuring) so a font-size or style change in flight can't fool it; once
+// per line change or settings change, never per frame.
+const ROMANIZE_FIT_MAX_HEIGHT = 760; // matches the max-height query in romanize.css
+let fitLineText = { raw: "", shown: "" };
+function fitRomanizedLine(rawText, shownText) {
+  fitLineText = { raw: rawText, shown: shownText };
+  const engine = $("lyricsEngine");
+  const cur = $("lyricCurrent");
+  if (!engine || !cur) return;
+  const wanted = lyricRomanizeMode !== "off" && rawText !== shownText &&
+    window.innerHeight <= ROMANIZE_FIT_MAX_HEIGHT && document.body.classList.contains("mode-desktop");
+  if (!wanted) {
+    if (engine.classList.contains("romanize-fit")) engine.classList.remove("romanize-fit");
+    return;
+  }
+  const size = Number(settings.lyricSize) || 44;
+  cur.classList.add("romanize-measuring");
+  engine.classList.remove("romanize-fit");
+  if (cur.offsetHeight > size * 3.6) { // more than two rows (reel-3d hero words included)
+    engine.style.setProperty("--romanize-fit-size", `${Math.round(size * 0.85)}px`);
+    engine.classList.add("romanize-fit");
+  }
+  void cur.offsetHeight; // settle the size before transitions come back
+  cur.classList.remove("romanize-measuring");
+}
+
+// Again for the line on screen when its size can change without a line change:
+// applySettings (fonts, style, a fresh engine className) and web fonts loading
+function refitRomanizedLine() {
+  fitRomanizedLine(fitLineText.raw, fitLineText.shown);
+}
+
+// Settings > Lyrics > Hindi lyrics: a radio group (arrow keys move the choice)
+function syncLyricRomanizeControls(mode) {
+  document.querySelectorAll(".romanize-choice-btn").forEach((btn) => {
+    const on = btn.dataset.romanize === mode;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-checked", on ? "true" : "false");
+    btn.tabIndex = on ? 0 : -1;
+  });
+}
+
+// From applySettings: a changed choice re-renders the lyrics on screen at once
+function applyLyricRomanizeSetting() {
+  const mode = getLyricRomanizeMode();
+  syncLyricRomanizeControls(mode);
+  document.body.classList.toggle("lyrics-romanize-both", mode === "both");
+  if (mode === lyricRomanizeMode) {
+    refitRomanizedLine();
+    return;
+  }
+  lyricRomanizeMode = mode;
+  lyricRenderKey = ""; // rebuild current / previous / next line, Dynamic Pill and theme scene
+  if (mode !== "both") setLyricOriginal("", "");
+  if (lyricLines && lyricLines.length) renderCinematicLyrics(localProgressMs / 1000);
+}
+
+function bindLyricRomanizeControls() {
+  if (document.fonts) document.fonts.addEventListener("loadingdone", refitRomanizedLine);
+  let refitTimer = 0; // and once a window resize settles
+  window.addEventListener("resize", () => {
+    clearTimeout(refitTimer);
+    refitTimer = setTimeout(refitRomanizedLine, 150);
+  });
+  const buttons = Array.from(document.querySelectorAll(".romanize-choice-btn"));
+  const choose = (btn) => {
+    const mode = btn.dataset.romanize;
+    if (!LYRIC_ROMANIZE_MODES.includes(mode) || mode === getLyricRomanizeMode()) return;
+    settings.lyricRomanize = mode; // instant; main validates and stores it below
+    applyLyricRomanizeSetting();
+    toast(`Hindi lyrics: ${LYRIC_ROMANIZE_LABELS[mode]}`);
+    saveSettingsPatch({ lyricRomanize: mode }).catch(() => {});
+  };
+  buttons.forEach((btn, i) => {
+    btn.addEventListener("click", () => choose(btn));
+    btn.addEventListener("keydown", (e) => {
+      const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1
+        : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      const target = buttons[(i + step + buttons.length) % buttons.length];
+      target.focus();
+      choose(target);
+    });
+  });
+}
+// ---------------- end LUMEN 4.2 — Hinglish lyrics ----------------
 
 // ----------------------------------------------------
 // TAP A LYRIC LINE TO JUMP THERE (LUMEN 4.1)
@@ -1544,7 +1698,7 @@ function runDemoProgress() {
 const BATTERY_FRAME_MS = 1000 / 60;
 const MAX_VISUAL_DT_MS = 100;
 let constellationActive = false;
-let appVersion = "4.1.0";
+let appVersion = "4.2.0";
 
 // ----------------------------------------------------
 // BATTERY-AWARE REFRESH RATE & ADAPTIVE QUALITY (LUMEN 4.1)
@@ -1915,6 +2069,7 @@ function applySettings(s) {
 
   $("wordHighlightToggle").checked = settings.wordHighlight !== false;
   $("estimatedWordsToggle").checked = settings.estimatedWords !== false;
+  applyLyricRomanizeSetting(); // LUMEN 4.2 — Hinglish lyrics
 
   $("spotifyClientIdInput").value = settings.spotifyClientId || "";
   $("launchAtLoginToggle").checked = !!settings.launchAtLogin;
@@ -2058,7 +2213,8 @@ function setModeUI(mode) {
         quiet: true
       });
       dynamicPill.setPlaying(isPlaying);
-      if (renderedLineRef) dynamicPill.setLyric(renderedLineRef.text, pillLyricMeta(renderedLineRef));
+      // LUMEN 4.2 — Hinglish lyrics: the pill shows the line as the lyrics view does
+      if (renderedLineRef) dynamicPill.setLyric(lyricDisplayText(renderedLineRef.text), pillLyricMeta(renderedLineRef));
     }
   }
 
@@ -2325,6 +2481,7 @@ function setupEventListeners() {
   $("lyricSizeRange").oninput = (e) => saveSettingsPatch({ lyricSize: Number(e.target.value) });
   $("wordHighlightToggle").onchange = (e) => saveSettingsPatch({ wordHighlight: e.target.checked });
   $("estimatedWordsToggle").onchange = (e) => saveSettingsPatch({ estimatedWords: e.target.checked });
+  bindLyricRomanizeControls(); // LUMEN 4.2 — Hinglish lyrics
 
   // Monitor Select
   $("monitorSelect").onchange = (e) => {
@@ -2363,6 +2520,7 @@ function setupEventListeners() {
 
   // Playback Controls
   const togglePlay = async () => {
+    if (sleepTimer) sleepTimer.userPlayPause(); // LUMEN 4.2 — Sleep timer: a manual play / pause cancels it
     isPlaying = !isPlaying;
     updatePlayPauseIcons(isPlaying);
 
@@ -2651,6 +2809,79 @@ function setupEventListeners() {
   window.lumen.onSpotifyTogglePlay(togglePlay);
   window.lumen.onSpotifyRemoteNext(nextTrack);
   window.lumen.onSpotifyRemotePrev(prevTrack);
+  initSleepTimer(); // LUMEN 4.2 — Sleep timer
+}
+
+// ----------------------------------------------------
+// LUMEN 4.2 — Sleep timer (src/sleep-timer.js)
+// ----------------------------------------------------
+// The timer pauses the active service with the play / pause button's own path (an
+// explicit "pause", never a toggle), then dims LUMEN. Not persisted: a restart clears it.
+
+let sleepTimer = null;
+
+// What is playing now (the demo preview is not real playback)
+function sleepTimerPlayback() {
+  if (demoMode || !currentTrack || !currentTrackKey) return { trackKey: null, playing: false };
+  return {
+    trackKey: currentTrackKey,
+    playing: !!isPlaying,
+    progressMs: localProgressMs,
+    durationMs: Number(currentTrack.durationMs) || 0 // 0: no timeline, end = track change
+  };
+}
+
+async function sleepTimerPause() {
+  let ok = false;
+  try {
+    if (activeMusicService === "apple-music") {
+      await window.lumen.controlAppleMusic("pause"); // throws if Music refused
+      ok = true;
+    } else if (activeMusicService === "universal") {
+      ok = !!(await serviceControl("pause"));
+    } else if (settings.connected) {
+      ok = (await runSpotifyAction(() => window.lumen.pauseSpotify())).ok;
+    }
+  } catch {
+    ok = false;
+  }
+  if (ok) {
+    isPlaying = false;
+    updatePlayPauseIcons(false);
+  }
+  setTimeout(() => pollActiveMusic(), 600);
+  return ok;
+}
+
+function openSleepTimerSettings() {
+  const tab = document.querySelector('.tab-btn[data-tab="tab-spotify"]');
+  if (tab && !tab.classList.contains("active")) tab.click();
+  $("settingsDrawer").classList.add("open");
+  const btn = document.querySelector("#sleepTimerChoices .active") || document.querySelector("[data-sleep-choice]");
+  if (btn) {
+    btn.focus({ preventScroll: true });
+    btn.scrollIntoView({ block: "nearest" });
+  }
+}
+
+function initSleepTimer() {
+  if (!window.LumenSleepTimer || sleepTimer) return;
+  sleepTimer = window.LumenSleepTimer.mount({
+    getPlayback: sleepTimerPlayback,
+    refreshPlayback: async () => {
+      await pollActiveMusic();
+      return sleepTimerPlayback();
+    },
+    pause: sleepTimerPause,
+    toast,
+    report: (state) => {
+      if (typeof window.lumen.reportSleepTimer === "function") window.lumen.reportSleepTimer(state);
+    },
+    openSettings: openSleepTimerSettings
+  });
+  if (typeof window.lumen.onSleepTimerCommand === "function") {
+    window.lumen.onSleepTimerCommand((command) => sleepTimer.command(command));
+  }
 }
 
 // ----------------------------------------------------
@@ -2913,6 +3144,98 @@ function pillLyricsStale() {
   }
   return currentTrackKey !== pillStaleKey;
 }
+
+// ----------------------------------------------------
+// LUMEN 4.2 — Search & Play (PRO): Ctrl/⌘+K palette (src/search-palette.js)
+// ----------------------------------------------------
+// The palette owns its UI, keys and searches; this block only hands it LUMEN's state
+// (music service, PRO / trial, Spotify policy notices, the Everywhere mouse handling).
+let searchPalette = null;
+try {
+  if (window.LumenSearchPalette && window.lumen) {
+    searchPalette = window.LumenSearchPalette.create({
+      lumen: window.lumen,
+      getSettings: () => settings,
+      getMode: () => settings.mode || "desktop",
+      getService: () => activeMusicService,
+      getPlatform: () => (window.lumen.getPlatform ? window.lumen.getPlatform() : "win32"),
+      // System Media: the app playing right now picks where "auto" hand-offs open
+      getNowPlayingDevice: () => (activeMusicService === "universal" && currentTrack && currentTrack.device) || "",
+      getSpotifyPolicy: () => ({ code: spotifyPolicyCode, source: spotifyPolicySource }),
+      canUsePro: () => isPro || trialRemainingMs > 0,
+      showProModal,
+      toast,
+      switchMode,
+      saveSettings: (patch) => saveSettingsPatch(patch),
+      lrclibHeaders,
+      onSpotifyPolicy: (code, source) => handleSpotifyPolicyError(code, source),
+      useSystemMedia: () => useSystemMediaInstead(), // free accounts: LUMEN follows the Spotify app itself
+      isPointerHeld: () => !!everywherePointerIn || toastHoldsPointer || !!(window.LumenLyricCard && window.LumenLyricCard.isOpen()),
+      // 4.2 integration: one overlay at a time, and a chosen song re-arms "End of this song"
+      onOpen: () => { if (window.LumenLyricCard && window.LumenLyricCard.isOpen()) window.LumenLyricCard.closeMenu({ keepFocus: true }); },
+      onPlayChosen: () => { if (sleepTimer && sleepTimer.trackChosen) sleepTimer.trackChosen(); }
+    });
+  }
+} catch (err) {
+  console.warn("Search & Play unavailable:", err);
+  searchPalette = null;
+}
+
+// ----------------------------------------------------
+// LUMEN 4.2 — Lyric card (src/lyric-card.js): share the current line as a PNG
+// ----------------------------------------------------
+// Right-click the current lyric line (or press C) for Copy / Save. The card module reads
+// what it needs once, when its menu opens. No card (null) in the Dynamic Pill, before a
+// line is shown, for a song without lyrics (its title stands in for the line) or while a
+// new song's lyrics load (the previous song's line is still on screen).
+function lyricCardSnapshot() {
+  if ((settings.mode || "desktop") === "pill") return null;
+  const line = renderedLineRef;
+  if (!line || !lyricLines.includes(line)) return null;
+  const meta = pillLyricMeta(line);
+  if (meta.fallback || meta.stale) return null;
+  const colors = getTargetColors(); // the theme or the Chameleon palette, never mid-morph
+  return {
+    text: String(line.text || ""),
+    title: $("trackTitle")?.textContent || "",
+    artist: $("hudArtist")?.textContent || "",
+    art: currentArtSrc,
+    primary: colors.primary,
+    secondary: colors.secondary,
+    style: settings.lyricStyle || "reel-3d",
+    romanize: settings.lyricRomanize // Hinglish lyrics, when that setting exists
+  };
+}
+
+function setupLyricCard() {
+  if (!window.LumenLyricCard) return;
+  try {
+    window.LumenLyricCard.init({
+      snapshot: lyricCardSnapshot,
+      toast,
+      copy: (dataUrl) => window.lumen.copyLyricCard(dataUrl),
+      save: (dataUrl, title) => window.lumen.saveLyricCard(dataUrl, title),
+      fetchArtwork: (url) => window.lumen.fetchArtwork(url),
+      canOpen: () => (settings.mode || "desktop") !== "pill" && $("proModal")?.style.display !== "flex" && !(searchPalette && searchPalette.isOpen()),
+      // The click-through Everywhere overlay takes the mouse while the menu is open...
+      holdPointer: () => {
+        if (settings.mode === "everywhere") window.lumen.setIgnoreMouse(false);
+      },
+      // ...and gives it back after, unless the pointer is on the HUD or an action toast
+      releasePointer: () => {
+        if (searchPalette && searchPalette.isOpen()) return; // the palette still needs the mouse
+        if (settings.mode === "everywhere" && settings.clickThrough && !everywherePointerIn && !toastHoldsPointer) {
+          window.lumen.setIgnoreMouse(true);
+        }
+      }
+    });
+  } catch (err) {
+    console.warn("Lyric card unavailable:", err);
+  }
+}
+
+setupLyricCard();
+// ---------------- end LUMEN 4.2 — Lyric card ----------------
 
 // ----------------------------------------------------
 // INITIALIZATION
