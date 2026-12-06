@@ -8,7 +8,12 @@ Inspired by aesthetic Instagram Reels, LUMEN transforms your entire display into
 
 ## 🆕 What's New in 4.1
 
-- 🎨 **Five new lyric themes** (Settings ➔ Lyrics): <!--THEMES-->
+- 🎨 **Five new lyric themes** (Settings ➔ Lyrics): each one draws its own animated scene behind the lyrics, follows your colors (and Chameleon album colors), stays light in Everywhere mode and goes calm and still with reduced motion.
+  - 🌸 **Sakura Bloom**: cherry blossoms drift through a spring night while every sung word blooms in soft blush light.
+  - 🌌 **Aurora Veil**: northern lights fold and ripple over a quiet arctic night while airy type breathes in their glow.
+  - ✨ **Firefly Meadow**: fireflies wander a summer meadow and gather like lanterns around every word.
+  - 🫧 **Bubble Pop**: pastel soap bubbles drift up and softly pop on every sung word, with bouncy rounded lyrics.
+  - 🌧️ **Rainy Window**: a cozy night city through a rainy window, with soft bokeh, sliding drops and lyrics wiped clear on fogged glass.
 - ☀️ **New app icon**: the *Sound Sun*, a warm sun whose rays are sound bars. It appears in the Dock, the taskbar, the installer and the menu bar / system tray (where the old tray icon could show up blank).
 - 👆 **Tap a lyric line to jump there**: click the previous or next line to seek straight to it, with Spotify, Apple Music and System Media.
 - 🎚️ **Per-song sync memory**: a sync correction made with the SYNC buttons, the pill or the `[` / `]` keys is remembered for that song and comes back the next time it plays. The "All songs" offset (for Bluetooth delay) is kept separately.
