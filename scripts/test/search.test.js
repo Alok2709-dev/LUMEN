@@ -625,3 +625,24 @@ test("Spotify devices: active first, then this computer, then any computer, neve
   assert.equal(pickSpotifyDevice([d("a", "TV", "TV", { is_restricted: true })], "home"), null);
   assert.equal(pickSpotifyDevice(null, "home"), null);
 });
+
+test("hand-off follow gap: promise synced lyrics only when LUMEN's source sees that player", () => {
+  const gap = palette.handoffFollowGap;
+  const ctx = (o) => ({ service: "universal", target: "spotify", platform: "win32", spotifyConnected: false, spotifyReadable: false, ...o });
+  // System Media: every app on Windows, the Spotify / Music apps on macOS
+  assert.equal(gap(ctx({ target: "youtube-music" })), null);
+  assert.equal(gap(ctx({ platform: "darwin", target: "spotify" })), null);
+  assert.equal(gap(ctx({ platform: "darwin", target: "apple-music" })), null);
+  assert.deepEqual(gap(ctx({ platform: "darwin", target: "youtube-music" })).canSwitch, false);
+  // A free Spotify account (not connected, or Premium refused) is not followed: offer System Media
+  assert.equal(gap(ctx({ service: "spotify" })).canSwitch, true);
+  assert.match(gap(ctx({ service: "spotify" })).why, /isn't connected/);
+  assert.match(gap(ctx({ service: "spotify", spotifyConnected: true })).why, /Premium/);
+  assert.equal(gap(ctx({ service: "spotify", spotifyConnected: true, spotifyReadable: true })), null);
+  assert.match(gap(ctx({ service: "spotify", spotifyConnected: true, spotifyReadable: true, target: "youtube-music" })).why, /Spotify account/);
+  // Apple Music follows the Music app (macOS) only
+  assert.equal(gap(ctx({ service: "apple-music", platform: "darwin", target: "apple-music" })), null);
+  assert.equal(gap(ctx({ service: "apple-music", platform: "darwin", target: "spotify" })).canSwitch, true);
+  assert.equal(gap(ctx({ service: "something-else" })), null);
+  assert.equal(gap(null), null);
+});

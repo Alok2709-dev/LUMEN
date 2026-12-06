@@ -3095,6 +3095,7 @@ try {
       saveSettings: (patch) => saveSettingsPatch(patch),
       lrclibHeaders,
       onSpotifyPolicy: (code, source) => handleSpotifyPolicyError(code, source),
+      useSystemMedia: () => useSystemMediaInstead(), // free accounts: LUMEN follows the Spotify app itself
       isPointerHeld: () => !!everywherePointerIn || toastHoldsPointer
     });
   }

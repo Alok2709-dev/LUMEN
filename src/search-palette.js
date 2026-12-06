@@ -126,6 +126,37 @@
     return "spotify";
   }
 
+  /**
+   * Does LUMEN's music source see the player a hand-off opens (so "press play there and
+   * LUMEN syncs the lyrics" is true)? System Media follows any app on Windows and the
+   * Spotify / Music apps on macOS; a Spotify connection follows Spotify only while its Web
+   * API answers (Premium since February 2026); Apple Music follows the Music app.
+   * @param {{ service: string, target: string, platform: string, spotifyReadable: boolean, spotifyConnected: boolean }} ctx
+   * @returns {null | { why: string, canSwitch: boolean }}  null = LUMEN follows it;
+   *          canSwitch = System Media would follow it
+   */
+  function handoffFollowGap(ctx) {
+    const c = ctx || {};
+    const mac = c.platform === "darwin";
+    const systemMedia = !mac || c.target === "spotify" || c.target === "apple-music";
+    let why;
+    if (c.service === "universal") {
+      if (systemMedia) return null;
+      why = "On macOS, System Media follows the Spotify and Music apps";
+    } else if (c.service === "spotify") {
+      if (c.target === "spotify" && c.spotifyReadable) return null;
+      why = c.target !== "spotify"
+        ? "LUMEN follows your Spotify account"
+        : c.spotifyConnected ? "LUMEN can't follow Spotify without a Premium connection" : "Spotify isn't connected to LUMEN";
+    } else if (c.service === "apple-music") {
+      if (c.target === "apple-music" && mac) return null;
+      why = "LUMEN follows the Music app";
+    } else {
+      return null;
+    }
+    return { why, canSwitch: c.service !== "universal" && systemMedia };
+  }
+
   // One LRCLIB /api/search item -> a result row (untrusted JSON: every field checked)
   function normaliseLrclibItem(item) {
     if (!item || typeof item !== "object") return null;
@@ -242,6 +273,7 @@
     LruCache,
     selectTier,
     resolveHandoffTarget,
+    handoffFollowGap,
     normaliseLrclibItem,
     normaliseLrclibResults,
     dedupeResults,
@@ -491,7 +523,7 @@
       setTimeout(() => { live.textContent = text; }, 30);
     }
 
-    function setBanner(kind, text) {
+    function setBanner(kind, text, action) {
       if (!text) {
         banner.hidden = true;
         banner.textContent = "";
@@ -499,7 +531,57 @@
       }
       banner.hidden = false;
       banner.dataset.kind = kind || "info";
-      banner.replaceChildren(icon(kind === "warn" ? "alert" : "wait", "lsp-banner-icon"), el("span", null, text));
+      banner.replaceChildren(icon(kind === "warn" ? "alert" : "note", "lsp-banner-icon"), el("span", "lsp-banner-text", text));
+      if (action) {
+        const b = el("button", "lsp-link lsp-banner-btn", action.label);
+        b.type = "button";
+        b.addEventListener("click", action.onClick);
+        banner.appendChild(b);
+      }
+    }
+
+    // ---------- does LUMEN follow the player a hand-off opens? (handoffFollowGap) ----------
+    // If not, the palette says so instead of promising synced lyrics, and offers System
+    // Media (free, no setup) when that would follow the player.
+    const SPOTIFY_UNREADABLE = ["premium-required", "app-not-allowed", "auth-expired", "not-connected"];
+
+    function followNote(target) {
+      const connected = !!settings().connected;
+      const gap = handoffFollowGap({
+        service: deps.getService(),
+        target,
+        platform,
+        spotifyConnected: connected,
+        spotifyReadable: connected && !spotifyReadBlock() && !SPOTIFY_UNREADABLE.includes(spotifyBlocked)
+      });
+      if (!gap) return null;
+      const name = HANDOFF_NAMES[target] || "that app";
+      const canSwitch = gap.canSwitch && typeof deps.useSystemMedia === "function";
+      return {
+        text: `${gap.why}, so it won't sync songs you open in ${name}.${canSwitch ? " System Media can (free, no setup)." : ""}`,
+        short: canSwitch ? "Switch LUMEN to System Media to sync its lyrics." : `LUMEN can't sync its lyrics from ${name}.`,
+        canSwitch
+      };
+    }
+
+    function useSystemMedia() {
+      try {
+        deps.useSystemMedia();
+      } catch {}
+      setBanner("info", "LUMEN now follows System Media: songs you open sync their lyrics.");
+      announce("LUMEN now follows System Media.");
+      input.focus({ preventScroll: true });
+    }
+
+    // The banner for LRCLIB hand-offs: a fallback warning and / or the follow note
+    function setHandoffBanner(warning) {
+      const note = followNote(handoffTarget());
+      // After a fallback warning, the short form (the warning already says why)
+      const tail = !note ? "" : !warning ? note.text
+        : note.canSwitch ? "To sync their lyrics, LUMEN needs System Media (free, no setup)." : note.short;
+      const text = [warning, tail].filter(Boolean).join(" ");
+      const action = note && note.canSwitch ? { label: "Use System Media", onClick: useSystemMedia } : null;
+      setBanner(warning ? "warn" : "info", text, action);
     }
 
     function setLoading(on) {
@@ -555,7 +637,11 @@
       } else if (t === TIERS.APPLE) {
         showState("intro", "Search your Music library", "Enter plays the song in Music. Songs that aren't in your library open in Apple Music.");
       } else {
-        showState("intro", "Find any song", `LUMEN searches LRCLIB's synced lyrics. Enter opens the song in ${name}; press play there and LUMEN syncs the lyrics.`);
+        const note = followNote(handoffTarget());
+        showState("intro", "Find any song", note
+          ? `LUMEN searches LRCLIB's synced lyrics. Enter opens the song in ${name}.`
+          : `LUMEN searches LRCLIB's synced lyrics. Enter opens the song in ${name}; press play there and LUMEN syncs the lyrics.`);
+        setHandoffBanner("");
       }
       announce(description);
     }
@@ -798,6 +884,8 @@
       const q = cleanQuery(input.value);
       clearTimeout(debounceTimer);
       clearTimeout(retryTimer);
+      debounceTimer = null;
+      retryTimer = null;
       if (!q) {
         abortSearches();
         showIntro();
@@ -910,7 +998,8 @@
 
     function showResults(t, q, page, opts) {
       setTierUI(t);
-      setBanner(opts.banner ? "warn" : "", opts.banner || "");
+      if (t === TIERS.LRCLIB) setHandoffBanner(opts.banner || "");
+      else setBanner(opts.banner ? "warn" : "", opts.banner || "");
       shownQuery = q;
       shownOffsetNext = page.nextOffset;
       const next = page.results.map((r) => ({ kind: "result", r }));
@@ -975,7 +1064,9 @@
         announce("Music isn't open.");
         return;
       }
-      showState("error", res.code === "timeout" ? "Search took too long" : "Search failed", res.error || "Something went wrong.", [retry]);
+      const actions = [retry];
+      if (t === TIERS.APPLE) actions.push({ label: "Open in Apple Music", onClick: () => handoff("apple-music", q, {}) });
+      showState("error", res.code === "timeout" ? "Search took too long" : "Search failed", res.error || "Something went wrong.", actions);
       announce(res.error || "Search failed");
     }
 
@@ -1184,7 +1275,12 @@
       }
       if (res && res.ok) {
         close();
-        if (!opts.quiet) {
+        const note = followNote(target);
+        if (note) {
+          deps.toast(`Opened “${opts.title || q}” in ${name}. ${note.short}`, note.canSwitch
+            ? { action: { label: "Use System Media", onClick: () => deps.useSystemMedia() } }
+            : undefined);
+        } else if (!opts.quiet) {
           deps.toast(opts.message || `Opened “${opts.title || q}” in ${name}: press play there and LUMEN syncs the lyrics`);
         }
         return;
@@ -1365,7 +1461,12 @@
     // Capture phase on window: Ctrl/⌘+K anywhere in LUMEN, and Esc closes the palette
     // before renderer.js's Esc (which would leave Everywhere / Ambient Lock)
     function onWindowKeydown(e) {
-      if (e.isComposing) return;
+      if (e.isComposing || e.keyCode === 229) {
+        // The IME owns this key (Esc cancels the composition): keep it from renderer.js,
+        // whose Esc would leave Everywhere / Ambient Lock
+        if (isOpen) e.stopPropagation();
+        return;
+      }
       const isK = /^k$/i.test(e.key) || (e.code === "KeyK" && !/^[a-z]$/i.test(e.key));
       if (isK && isModKey(e) && !e.altKey && !e.shiftKey) {
         e.preventDefault();

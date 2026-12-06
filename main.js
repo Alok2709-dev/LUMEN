@@ -1859,6 +1859,12 @@ function registerSearchShortcut() {
       if (!win || win.isDestroyed()) return;
       if (win.isMinimized()) win.restore();
       win.show();
+      // macOS: become the active app, or the palette can't take the keyboard
+      if (process.platform === "darwin") {
+        try {
+          app.focus({ steal: true });
+        } catch {}
+      }
       win.focus();
       win.webContents.send("search:open");
     });

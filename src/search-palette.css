@@ -285,6 +285,22 @@ body.mode-ambient-lock .lsp-backdrop {
   border-color: rgba(255, 255, 255, 0.1);
 }
 
+.lsp-banner-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lsp-banner-btn {
+  align-self: center;
+  white-space: nowrap;
+  margin: -2px -4px -2px 4px;
+}
+
+.lsp-banner-btn:focus-visible {
+  outline: 2px solid #ffc043;
+  outline-offset: 1px;
+}
+
 .lsp-banner-icon {
   flex: none;
   width: 14px;
