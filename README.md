@@ -148,18 +148,25 @@ LUMEN/
 ├── media-bridge.js     # Universal System Media: Windows SMTC PowerShell/WinRT helper + macOS AppleScript fallback
 ├── mac-artwork.js      # Apple Music album covers on macOS (embedded artwork + Apple Music catalog)
 ├── mac-updater.js      # macOS in-place updater (download, verify, swap LUMEN.app, relaunch)
+├── mac-notch.js        # Measures the real MacBook notch so the Dynamic Pill wraps around it
+├── win-taskbar.js      # Windows taskbar thumbnail buttons (Previous / Play-Pause / Next) and jump list
 ├── preload.js          # Secure Context Bridge exposing typed lumen API to renderer
 ├── package.json        # Dependencies & electron-builder installer configuration
 ├── README.md           # Documentation & beginner guide
+├── build/              # App icons (icon.icns / icon.ico / icon.png)
+├── scripts/            # CI smoke tests (Windows, macOS) and the icon generator (scripts/icon)
 ├── docs/               # Official website (GitHub Pages)
 └── src/
     ├── index.html      # HTML structure (Perimeter glow, titlebar, lyrics engine, HUD, settings drawer)
     ├── renderer.js     # Renderer engine (120 FPS delta-time loop, Web Audio FFT, kinetic typography, music services)
     ├── constellation.js# Cosmic Constellation starfield (canvas, audio-reactive)
+    ├── lyric-themes.js # Lyric theme host: themes register themselves and draw their own scene
+    ├── themes/         # LUMEN 4.1 lyric themes (one .js scene + one .css per theme)
     ├── chameleon.js    # Album-art palette extraction + smooth color morphing
-    ├── pill.js         # Dynamic Pill mini player (notch / top-center)
+    ├── pill.js         # Dynamic Pill mini player (notch island / top-center capsule)
     ├── pill.css        # Dynamic Pill + vinyl artwork styles
     ├── style.css       # Cinema-grade dark theme, 3D golden & cosmic typography, glowing neon borders
+    ├── assets/         # Tray / menu bar icons and taskbar button glyphs
     └── art.svg         # High-resolution vector artwork fallback
 ```
 
