@@ -63,6 +63,9 @@ let settings = {
   lyricFont: "syne", // "syne" | "manrope" | "serif"
   wordHighlight: true,
   estimatedWords: true,
+  // LUMEN 4.2 — Hinglish lyrics: Devanagari lyrics shown as "off" (original) |
+  // "latin" (Hinglish) | "both" (Hinglish + the original, small, under the current line)
+  lyricRomanize: "off",
   lyricOffset: 0, // seconds, LRC convention: positive = lyrics appear earlier (base for every song)
   lyricOffsets: {}, // per-song corrections on top of lyricOffset: { "artist|title": seconds }, LRU order
   chameleon: false, // Auto-Match Album Art colors
@@ -128,6 +131,8 @@ const LYRIC_STYLES = [
   "reel-3d", "cinematic", "minimal", "constellation",
   "sakura", "aurora", "fireflies", "bubbles", "rain"
 ];
+// LUMEN 4.2 — Hinglish lyrics: allowed values of settings.lyricRomanize
+const LYRIC_ROMANIZE_MODES = ["off", "latin", "both"];
 const LYRIC_OFFSET_LIMIT = 10; // seconds, either direction
 const LYRIC_OFFSETS_MAX_ENTRIES = 300;
 const LYRIC_OFFSET_KEY_MAX = 200;
@@ -165,6 +170,8 @@ const SETTINGS_VALIDATORS = {
   frameRateMode: (v) => (FRAME_RATE_MODES.includes(v) ? v : undefined),
   chameleon: (v) => !!v,
   vinylSpin: (v) => !!v,
+  // LUMEN 4.2 — Hinglish lyrics
+  lyricRomanize: (v) => (LYRIC_ROMANIZE_MODES.includes(v) ? v : undefined),
   lyricOffset: (v) => {
     const n = Number(v);
     if (!Number.isFinite(n)) return undefined;
@@ -209,6 +216,8 @@ function loadSettings() {
     // A hand-edited or older settings file must not break the lyric engine or the frame loop
     settings.lyricOffsets = sanitizeLyricOffsets(settings.lyricOffsets) || {};
     if (!FRAME_RATE_MODES.includes(settings.frameRateMode)) settings.frameRateMode = "auto";
+    // LUMEN 4.2 — Hinglish lyrics
+    if (!LYRIC_ROMANIZE_MODES.includes(settings.lyricRomanize)) settings.lyricRomanize = "off";
 
     // Safety: Always start in clickable, interactive Desktop window mode on launch
     settings.mode = "desktop";

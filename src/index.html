@@ -15,6 +15,8 @@
   <link rel="stylesheet" href="themes/fireflies.css">
   <link rel="stylesheet" href="themes/bubbles.css">
   <link rel="stylesheet" href="themes/rain.css">
+  <!-- LUMEN 4.2 — Hinglish lyrics -->
+  <link rel="stylesheet" href="romanize.css">
 </head>
 <body class="mode-desktop">
   <div class="app-container" id="appContainer">
@@ -118,6 +120,9 @@
           <span class="kinetic-hero-word">baby</span>
         </div>
         
+        <!-- LUMEN 4.2 — Hinglish lyrics: the original line, under the current one ("Both") -->
+        <div class="lyric-line lyric-original" id="lyricOriginal" lang="hi"></div>
+
         <div class="lyric-line lyric-next" id="lyricNext"></div>
 
         <div class="lyrics-meta-pill">
@@ -441,6 +446,26 @@
                 <span class="btn-sub">Luminous floating cosmic type over a living starfield that wires itself to the word being sung.</span>
               </button>
             </div>
+          </div>
+
+          <!-- LUMEN 4.2 — Hinglish lyrics: Settings > Lyrics > Hindi lyrics -->
+          <div class="setting-group romanize-setting">
+            <span class="setting-title" id="romanizeTitle">HINDI LYRICS <span class="new-tag">NEW</span></span>
+            <div class="romanize-choice-row" role="radiogroup" aria-labelledby="romanizeTitle" aria-describedby="romanizeHint">
+              <button type="button" class="romanize-choice-btn active" role="radio" aria-checked="true" data-romanize="off">
+                <span class="romanize-sample" lang="hi" aria-hidden="true">दिल</span>
+                <span class="romanize-name">Original</span>
+              </button>
+              <button type="button" class="romanize-choice-btn" role="radio" aria-checked="false" tabindex="-1" data-romanize="latin">
+                <span class="romanize-sample" aria-hidden="true">dil</span>
+                <span class="romanize-name">Hinglish</span>
+              </button>
+              <button type="button" class="romanize-choice-btn" role="radio" aria-checked="false" tabindex="-1" data-romanize="both">
+                <span class="romanize-sample" aria-hidden="true">dil <span class="romanize-sample-sub" lang="hi">दिल</span></span>
+                <span class="romanize-name">Both</span>
+              </button>
+            </div>
+            <p class="setting-hint" id="romanizeHint">Shows Hindi lyrics written in Devanagari in Latin letters, the way you'd type them (<i>pyaar</i>, <i>zindagi</i>, <i>aankhen</i>). <b>Both</b> keeps the original in small type under the current line. Spelled on this computer by rules, so the odd word may look unusual. Timing doesn't change, and other languages stay as they are.</p>
           </div>
 
           <div class="setting-group">
@@ -804,6 +829,8 @@
   <script src="themes/fireflies.js"></script>
   <script src="themes/bubbles.js"></script>
   <script src="themes/rain.js"></script>
+  <!-- LUMEN 4.2 — Hinglish lyrics (before renderer.js) -->
+  <script src="romanize.js"></script>
   <script src="chameleon.js"></script>
   <script src="pill.js"></script>
   <script src="renderer.js"></script>
