@@ -1621,7 +1621,7 @@
         const textWrap = el("div");
         textWrap.append(
           el("div", "toggle-title", "Search from anywhere"),
-          el("div", "toggle-desc", `${isMac ? "⌘ + ⌥" : "Ctrl + Alt"} + F brings LUMEN forward with the search open, from any app.`)
+          el("div", "toggle-desc", `${isMac ? "⌘ + ⌥" : "Ctrl + Alt"} + F brings LUMEN forward with the search open, from any app. Off by default, because it takes that shortcut away from other apps.`)
         );
         const sw = el("label", "switch");
         shortcutToggle = el("input");
@@ -1649,7 +1649,7 @@
           return r;
         };
         // "Ctrl" / "Alt" keycaps become ⌘ / ⌥ with LUMEN's macOS labels
-        listEl.append(rowFor(["Ctrl", "Alt", "F"], "Search & Play from anywhere"), rowFor(["Ctrl", "K"], "Search & Play (inside LUMEN)"));
+        listEl.append(rowFor(["Ctrl", "Alt", "F"], "Search & Play from anywhere (if turned on)"), rowFor(["Ctrl", "K"], "Search & Play (inside LUMEN)"));
       }
     }
 
@@ -1669,7 +1669,7 @@
         const v = HANDOFF_SETTING_VALUES.includes(s.searchHandoff) ? s.searchHandoff : "auto";
         if (handoffSelect.value !== v) handoffSelect.value = v;
       }
-      if (shortcutToggle) shortcutToggle.checked = s.searchGlobalShortcut !== false;
+      if (shortcutToggle) shortcutToggle.checked = s.searchGlobalShortcut === true;
       if (isOpen) renderFoot(tier);
     }
 

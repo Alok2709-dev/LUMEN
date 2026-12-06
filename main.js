@@ -1855,14 +1855,15 @@ ipcMain.handle("search:apple-music-play", searchHandler((req) => searchService.a
 ipcMain.handle("search:handoff", searchHandler((req) => searchService.handoff({ target: req.target, query: req.query, trackId: req.trackId })));
 
 // Ctrl/⌘ + Alt + F (free among LUMEN's Ctrl/⌘ + Alt shortcuts): bring LUMEN forward with
-// the palette open. "Search from anywhere" in Settings turns it off.
+// the palette open. Off by default (it is system-wide, and Cmd+Opt+F is Replace in many
+// editors): "Search from anywhere" in the palette turns it on.
 const SEARCH_SHORTCUT = "CommandOrControl+Alt+F";
 
 function registerSearchShortcut() {
   try {
     globalShortcut.unregister(SEARCH_SHORTCUT);
   } catch {}
-  if (settings.searchGlobalShortcut === false) return false;
+  if (settings.searchGlobalShortcut !== true) return false; // opt-in: Cmd+Opt+F is Replace in many editors
   try {
     return globalShortcut.register(SEARCH_SHORTCUT, () => {
       if (!win || win.isDestroyed()) return;
