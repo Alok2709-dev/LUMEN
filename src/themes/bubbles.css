@@ -1,0 +1,316 @@
+@import url("https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap");
+
+/* ==========================================================================
+   LUMEN 4.1 — Bubble Pop Lyrics Theme (typography + picker preview)
+   LUMEN by Alok Shukla
+   --------------------------------------------------------------------------
+   Rounded, friendly "Baloo 2" (Latin + Devanagari, so Hindi lyrics keep the
+   same bubbly shape) with system rounded / Devanagari fallbacks for offline
+   use. Words jelly-bounce in one after another (--i); sung words turn soft
+   white with a pastel shadow, the word being sung is a pastel gradient
+   (bubblegum -> lilac -> mint, nudged toward the user's colours), unsung
+   words stay lavender grey. In Everywhere a soft plum veil and outlines keep
+   the line readable over bright apps. Animations are transform / opacity
+   only; shadows and filters are static per state.
+
+   Every selector is scoped to .cinematic-lyrics-engine.style-bubbles or to
+   the picker card's .style-preview.preview-bubbles.
+   ========================================================================== */
+
+.cinematic-lyrics-engine.style-bubbles {
+  --bubbles-font: "Baloo 2", "Nunito", "Varela Round", "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN",
+    "Nirmala UI", "Kohinoor Devanagari", "Devanagari Sangam MN", "Mangal", "Noto Sans Devanagari",
+    system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --bubbles-pink: color-mix(in oklab, #ffb3d9 76%, var(--primary-color, #ffb3d9));
+  --bubbles-lilac: color-mix(in oklab, #c7b3ff 78%, var(--secondary-color, #c7b3ff));
+  --bubbles-mint: color-mix(in oklab, #a8f0dc 90%, var(--primary-color, #a8f0dc));
+  --bubbles-ink: 44, 22, 66;
+}
+
+/* ---------- current line ---------- */
+
+/* Block + balanced wrapping (instead of the base flex-wrap) so a long line
+   breaks into even rows and never leaves one orphan word below */
+.cinematic-lyrics-engine.style-bubbles .lyric-current {
+  display: block;
+  text-align: center;
+  text-wrap: balance;
+  font-family: var(--bubbles-font);
+  font-weight: 700;
+  font-size: calc(var(--lyric-size) * 1.04);
+  line-height: 1.16;
+  letter-spacing: 0.005em;
+  color: rgba(206, 196, 234, 0.58);
+  text-shadow: none;
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-bubbles .lyric-current,
+body.mode-ambient-lock .cinematic-lyrics-engine.style-bubbles .lyric-current {
+  font-size: calc(var(--lyric-size) * 1.3);
+}
+
+/* the words bring their own jelly entrance */
+.cinematic-lyrics-engine.style-bubbles .lyric-current.line-enter {
+  animation: none;
+}
+
+.cinematic-lyrics-engine.style-bubbles .bubbles-word {
+  display: inline-block;
+  position: relative;
+  color: rgba(206, 196, 234, 0.58);
+  text-shadow: 0 2px 12px rgba(var(--bubbles-ink), 0.35);
+  margin: 0 0.045em;
+  transform-origin: 50% 85%;
+  transition: color 0.35s ease, text-shadow 0.45s ease;
+  animation: bubbles-jelly-in 0.82s ease-out both;
+  animation-delay: calc(min(var(--i, 0), 14) * 46ms);
+}
+
+/* sung so far: soft white with a pastel shadow */
+.cinematic-lyrics-engine.style-bubbles .bubbles-word.active {
+  color: #fff8fd;
+  text-shadow:
+    0 2px 0 rgba(199, 179, 255, 0.28),
+    0 3px 14px rgba(255, 179, 217, 0.42),
+    0 0 30px rgba(199, 179, 255, 0.3);
+}
+
+/* the word being sung: pastel gradient + a little pop, then a gentle bob */
+.cinematic-lyrics-engine.style-bubbles .bubbles-word.current {
+  color: #ffe9f6;
+  background-image: linear-gradient(100deg, var(--bubbles-pink) 8%, var(--bubbles-lilac) 52%, var(--bubbles-mint) 96%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+  /* the shadow must vanish at once: a fading text-shadow would paint over the gradient */
+  transition: color 0.35s ease;
+  filter: drop-shadow(0 2px 0 rgba(var(--bubbles-ink), 0.32)) drop-shadow(0 0 12px rgba(255, 179, 217, 0.42));
+  animation-name: bubbles-jelly-in, bubbles-word-pop, bubbles-word-bob;
+  animation-duration: 0.82s, 0.5s, 2.6s;
+  animation-timing-function: ease-out, ease-out, ease-in-out;
+  animation-delay: calc(min(var(--i, 0), 14) * 46ms), 0s, 0.5s;
+  animation-iteration-count: 1, 1, infinite;
+  animation-fill-mode: both, none, none;
+}
+
+/* a one-word line sits inside its own soap bubble */
+.cinematic-lyrics-engine.style-bubbles .bubbles-word:only-child {
+  font-size: 1.3em;
+  padding: 0 0.12em;
+}
+
+.cinematic-lyrics-engine.style-bubbles .bubbles-word:only-child::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(1.8em, 125%);
+  aspect-ratio: 1;
+  margin-left: calc(max(1.8em, 125%) / -2);
+  margin-top: calc(max(1.8em, 125%) / -2);
+  border-radius: 50%;
+  background: conic-gradient(from 20deg, #ffb3d9, #c7b3ff, #9fd8ff, #a8f0dc, #ffb3d9);
+  -webkit-mask: radial-gradient(closest-side, transparent 88%, #000 94%, #000 97%, transparent 100%);
+  mask: radial-gradient(closest-side, transparent 88%, #000 94%, #000 97%, transparent 100%);
+  opacity: 0.5;
+  z-index: -1;
+  pointer-events: none;
+  animation: bubbles-solo-ring 14s linear infinite;
+}
+
+.cinematic-lyrics-engine.style-bubbles .bubbles-word:only-child::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.34em;
+  height: 0.16em;
+  margin-left: calc(max(1.8em, 125%) * -0.26 - 0.17em);
+  margin-top: calc(max(1.8em, 125%) * -0.26 - 0.08em);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.7);
+  transform: rotate(-42deg);
+  pointer-events: none;
+}
+
+/* ---------- previous / next lines (tap-to-seek stays visible) ---------- */
+
+.cinematic-lyrics-engine.style-bubbles .lyric-prev,
+.cinematic-lyrics-engine.style-bubbles .lyric-next {
+  font-family: var(--bubbles-font);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: rgba(214, 204, 242, 0.36);
+}
+
+body.lyrics-seekable .cinematic-lyrics-engine.style-bubbles .lyric-line.seekable::before {
+  border-radius: 999px;
+  background: rgba(255, 179, 217, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 179, 217, 0.3);
+}
+
+body.lyrics-seekable .cinematic-lyrics-engine.style-bubbles .lyric-line.seekable:hover {
+  color: rgba(252, 240, 255, 0.8);
+}
+
+body.lyrics-seekable .cinematic-lyrics-engine.style-bubbles .lyric-line.seekable:active::before {
+  background: rgba(255, 179, 217, 0.16);
+}
+
+/* ---------- Everywhere: readable over any wallpaper / bright app ---------- */
+
+body.mode-everywhere .cinematic-lyrics-engine.style-bubbles::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(1180px, 124%);
+  height: 160%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side,
+    rgba(var(--bubbles-ink), 0.5) 0%,
+    rgba(var(--bubbles-ink), 0.38) 42%,
+    rgba(var(--bubbles-ink), 0.13) 74%,
+    rgba(var(--bubbles-ink), 0) 100%);
+  border-radius: 50%;
+  z-index: -1;
+  pointer-events: none;
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-bubbles .bubbles-word {
+  color: rgba(226, 218, 248, 0.82);
+  text-shadow: 0 0 2px rgba(var(--bubbles-ink), 0.75), 0 2px 10px rgba(var(--bubbles-ink), 0.6);
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-bubbles .bubbles-word.active {
+  color: #fffafe;
+  text-shadow:
+    0 0 2px rgba(var(--bubbles-ink), 0.85),
+    0 2px 6px rgba(var(--bubbles-ink), 0.6),
+    0 3px 16px rgba(255, 179, 217, 0.4);
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-bubbles .bubbles-word.current {
+  text-shadow: none;
+  filter: drop-shadow(0 0 1.5px rgba(var(--bubbles-ink), 0.95)) drop-shadow(0 2px 5px rgba(var(--bubbles-ink), 0.7));
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-bubbles .lyric-prev,
+body.mode-everywhere .cinematic-lyrics-engine.style-bubbles .lyric-next {
+  color: rgba(236, 228, 252, 0.62);
+  text-shadow: 0 0 2px rgba(var(--bubbles-ink), 0.7), 0 1px 8px rgba(var(--bubbles-ink), 0.55);
+}
+
+/* LUMEN adaptive quality: keep the look, drop the per-word glow filter */
+body.reduced-effects .cinematic-lyrics-engine.style-bubbles .bubbles-word.current {
+  filter: none;
+  animation-name: bubbles-jelly-in, bubbles-word-pop;
+  animation-duration: 0.82s, 0.5s;
+  animation-iteration-count: 1, 1;
+  animation-fill-mode: both, none;
+}
+
+/* ---------- keyframes ---------- */
+
+/* jelly bounce: rise + squash and stretch (individual transform properties,
+   so the current word's pop/bob on `transform` composes with it) */
+@keyframes bubbles-jelly-in {
+  0% { opacity: 0; translate: 0 0.5em; scale: 0.45 0.45; }
+  36% { opacity: 1; translate: 0 -0.09em; scale: 1.13 0.88; }
+  54% { translate: 0 0.03em; scale: 0.93 1.07; }
+  70% { translate: 0 0; scale: 1.04 0.97; }
+  85% { scale: 0.99 1.01; }
+  100% { opacity: 1; translate: 0 0; scale: 1 1; }
+}
+
+@keyframes bubbles-word-pop {
+  0% { transform: scale(1, 1); }
+  30% { transform: scale(1.07, 0.93); }
+  55% { transform: scale(0.97, 1.05); }
+  78% { transform: scale(1.015, 0.99); }
+  100% { transform: scale(1, 1); }
+}
+
+@keyframes bubbles-word-bob {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -0.06em, 0); }
+}
+
+@keyframes bubbles-solo-ring {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* ---------- Settings > Lyrics picker card preview ---------- */
+
+.style-choice-btn .style-preview.preview-bubbles {
+  background:
+    radial-gradient(70% 150% at 10% 115%, rgba(255, 179, 217, 0.75), transparent 62%),
+    radial-gradient(60% 140% at 50% -20%, rgba(199, 179, 255, 0.55), transparent 62%),
+    radial-gradient(70% 150% at 95% 110%, rgba(168, 240, 220, 0.5), transparent 62%),
+    radial-gradient(50% 120% at 88% -10%, rgba(159, 216, 255, 0.5), transparent 60%),
+    linear-gradient(100deg, #4a2c63 0%, #4f3a7c 50%, #2f4f68 100%);
+}
+
+.style-choice-btn .style-preview.preview-bubbles::before,
+.style-choice-btn .style-preview.preview-bubbles::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+/* bubbles: a white glint layer over a pastel rim layer, same size + position */
+.style-choice-btn .style-preview.preview-bubbles::before {
+  background-image:
+    radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.95) 0 9%, transparent 16%),
+    radial-gradient(closest-side, rgba(255, 255, 255, 0.05) 62%, rgba(255, 179, 217, 0.95) 84%, rgba(199, 179, 255, 0.75) 93%, transparent 100%),
+    radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.95) 0 9%, transparent 16%),
+    radial-gradient(closest-side, rgba(255, 255, 255, 0.05) 62%, rgba(168, 240, 220, 0.95) 84%, rgba(159, 216, 255, 0.75) 93%, transparent 100%),
+    radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.9) 0 10%, transparent 18%),
+    radial-gradient(closest-side, rgba(255, 255, 255, 0.05) 60%, rgba(199, 179, 255, 0.95) 84%, rgba(255, 179, 217, 0.7) 93%, transparent 100%);
+  background-size: 20px 20px, 20px 20px, 12px 12px, 12px 12px, 9px 9px, 9px 9px;
+  background-position: 16% 62%, 16% 62%, 58% 36%, 58% 36%, 86% 78%, 86% 78%;
+  animation: bubbles-preview-rise 7s ease-in-out infinite;
+}
+
+.style-choice-btn .style-preview.preview-bubbles::after {
+  background-image:
+    radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.9) 0 10%, transparent 18%),
+    radial-gradient(closest-side, rgba(255, 255, 255, 0.05) 60%, rgba(159, 216, 255, 0.95) 84%, rgba(199, 179, 255, 0.7) 93%, transparent 100%),
+    radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.9) 0 10%, transparent 18%),
+    radial-gradient(closest-side, rgba(255, 255, 255, 0.05) 60%, rgba(255, 179, 217, 0.95) 84%, rgba(168, 240, 220, 0.7) 93%, transparent 100%);
+  background-size: 14px 14px, 14px 14px, 7px 7px, 7px 7px;
+  background-position: 36% 88%, 36% 88%, 72% 30%, 72% 30%;
+  animation: bubbles-preview-rise 9s ease-in-out -4s infinite;
+}
+
+@keyframes bubbles-preview-rise {
+  0% { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.9); }
+  18% { opacity: 1; }
+  50% { transform: translate3d(3px, 0, 0) scale(1); }
+  82% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(-2px, -18px, 0) scale(1.04); }
+}
+
+/* ---------- reduced motion: no bouncing, popping or drifting ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .cinematic-lyrics-engine.style-bubbles .bubbles-word,
+  .cinematic-lyrics-engine.style-bubbles .bubbles-word.current {
+    animation: bubbles-fade-in 0.6s ease both !important;
+  }
+
+  .cinematic-lyrics-engine.style-bubbles .bubbles-word:only-child::before,
+  .style-choice-btn .style-preview.preview-bubbles::before,
+  .style-choice-btn .style-preview.preview-bubbles::after {
+    animation: none !important;
+  }
+}
+
+@keyframes bubbles-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
