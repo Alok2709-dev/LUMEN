@@ -66,5 +66,13 @@ contextBridge.exposeInMainWorld("lumen", {
   // Licensing & 5-Minute Pro Trial API
   getLicenseStatus: () => ipcRenderer.invoke("license:status"),
   activateLicense: (key) => ipcRenderer.invoke("license:activate", key),
-  onLicenseUpdated: (callback) => ipcRenderer.on("license:updated", (_e, data) => callback(data))
+  onLicenseUpdated: (callback) => ipcRenderer.on("license:updated", (_e, data) => callback(data)),
+
+  // LUMEN 4.2 — Search & Play (PRO): Ctrl/⌘+K palette (main.js builds every URL and request)
+  searchSpotify: (req) => ipcRenderer.invoke("search:spotify", req),
+  searchSpotifyPlay: (req) => ipcRenderer.invoke("search:spotify-play", req),
+  searchAppleMusic: (req) => ipcRenderer.invoke("search:apple-music", req),
+  searchAppleMusicPlay: (req) => ipcRenderer.invoke("search:apple-music-play", req),
+  searchHandoff: (req) => ipcRenderer.invoke("search:handoff", req),
+  onSearchOpen: (callback) => ipcRenderer.on("search:open", () => callback())
 });

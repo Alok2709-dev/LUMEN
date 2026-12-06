@@ -3072,6 +3072,38 @@ function pillLyricsStale() {
 }
 
 // ----------------------------------------------------
+// LUMEN 4.2 — Search & Play (PRO): Ctrl/⌘+K palette (src/search-palette.js)
+// ----------------------------------------------------
+// The palette owns its UI, keys and searches; this block only hands it LUMEN's state
+// (music service, PRO / trial, Spotify policy notices, the Everywhere mouse handling).
+let searchPalette = null;
+try {
+  if (window.LumenSearchPalette && window.lumen) {
+    searchPalette = window.LumenSearchPalette.create({
+      lumen: window.lumen,
+      getSettings: () => settings,
+      getMode: () => settings.mode || "desktop",
+      getService: () => activeMusicService,
+      getPlatform: () => (window.lumen.getPlatform ? window.lumen.getPlatform() : "win32"),
+      // System Media: the app playing right now picks where "auto" hand-offs open
+      getNowPlayingDevice: () => (activeMusicService === "universal" && currentTrack && currentTrack.device) || "",
+      getSpotifyPolicy: () => ({ code: spotifyPolicyCode, source: spotifyPolicySource }),
+      canUsePro: () => isPro || trialRemainingMs > 0,
+      showProModal,
+      toast,
+      switchMode,
+      saveSettings: (patch) => saveSettingsPatch(patch),
+      lrclibHeaders,
+      onSpotifyPolicy: (code, source) => handleSpotifyPolicyError(code, source),
+      isPointerHeld: () => !!everywherePointerIn || toastHoldsPointer
+    });
+  }
+} catch (err) {
+  console.warn("Search & Play unavailable:", err);
+  searchPalette = null;
+}
+
+// ----------------------------------------------------
 // INITIALIZATION
 // ----------------------------------------------------
 

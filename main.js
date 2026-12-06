@@ -745,6 +745,9 @@ function registerShortcuts() {
   globalShortcut.register("CommandOrControl+Alt+Left", async () => {
     if (win) win.webContents.send("spotify:remote-prev");
   });
+
+  // LUMEN 4.2 — Search & Play: Ctrl/⌘ + Alt + F opens the search palette from any app
+  registerSearchShortcut();
 }
 
 function createTrayIcon() {
@@ -1040,6 +1043,9 @@ ipcMain.handle("settings:save", (_e, patch) => {
   const displayChanged = "displayId" in clean && clean.displayId !== settings.displayId;
 
   Object.assign(settings, clean);
+
+  // LUMEN 4.2 — Search & Play: the global search shortcut follows its setting
+  if ("searchGlobalShortcut" in clean) registerSearchShortcut();
 
   if ("launchAtLogin" in clean) {
     try {
@@ -1782,6 +1788,84 @@ function setupPowerMonitor(monitor = powerMonitor, notify = sendPowerState) {
   // The charger may have been plugged in or out while the computer slept
   monitor.on("resume", () => update(readOnBatteryPower(monitor)));
   return onBatteryPower;
+}
+
+// ----------------------------------------------------
+// LUMEN 4.2 — Search & Play (PRO): Ctrl/⌘+K palette (search-service.js)
+// ----------------------------------------------------
+// Spotify search / play / queue (the tokens never leave this process), Apple Music
+// library search and play on macOS, and hand-offs to the listener's own player. The
+// renderer never sends a URL: search-service.js builds hand-off URLs from an allowlisted
+// target and a cleaned query. Every handler re-checks PRO (the trial counts) and only
+// passes the fields it expects.
+
+const SEARCH_HANDOFF_SETTINGS = ["auto", "spotify", "apple-music", "youtube-music"];
+Object.assign(SETTINGS_VALIDATORS, {
+  searchHandoff: (v) => (SEARCH_HANDOFF_SETTINGS.includes(v) ? v : undefined), // "Search opens in"
+  searchGlobalShortcut: (v) => (typeof v === "boolean" ? v : undefined) // Ctrl/⌘ + Alt + F
+});
+
+const searchService = require("./search-service").createSearchService({
+  fetch: (url, init) => fetch(url, init),
+  getToken: () => spotifyToken(),
+  getAuthError: () => spotifyAuthError,
+  classifySpotifyError,
+  spotifyErrorMessage,
+  spotifyErrorText,
+  execFile,
+  openExternal: (url) => shell.openExternal(url),
+  platform: process.platform,
+  hostname: (() => {
+    try {
+      return os.hostname();
+    } catch {
+      return "";
+    }
+  })()
+});
+
+const SEARCH_PRO_REQUIRED = { ok: false, code: "pro-required", error: "Search & Play is a LUMEN Pro feature." };
+
+function searchHandler(run) {
+  return async (_e, req) => {
+    if (!canUseProModes()) return { ...SEARCH_PRO_REQUIRED };
+    if (!req || typeof req !== "object" || Array.isArray(req)) return { ok: false, code: "invalid", error: "Invalid search request." };
+    try {
+      return await run(req);
+    } catch (err) {
+      console.warn("Search notice:", err && err.message);
+      return { ok: false, code: "failed", error: "Search failed. Try again." };
+    }
+  };
+}
+
+ipcMain.handle("search:spotify", searchHandler((req) => searchService.spotifySearch({ query: req.query, offset: req.offset })));
+ipcMain.handle("search:spotify-play", searchHandler((req) => searchService.spotifyPlay({ uri: req.uri, action: req.action })));
+ipcMain.handle("search:apple-music", searchHandler((req) => searchService.appleMusicSearch({ query: req.query })));
+ipcMain.handle("search:apple-music-play", searchHandler((req) => searchService.appleMusicPlay({ id: req.id })));
+ipcMain.handle("search:handoff", searchHandler((req) => searchService.handoff({ target: req.target, query: req.query, trackId: req.trackId })));
+
+// Ctrl/⌘ + Alt + F (free among LUMEN's Ctrl/⌘ + Alt shortcuts): bring LUMEN forward with
+// the palette open. "Search from anywhere" in Settings turns it off.
+const SEARCH_SHORTCUT = "CommandOrControl+Alt+F";
+
+function registerSearchShortcut() {
+  try {
+    globalShortcut.unregister(SEARCH_SHORTCUT);
+  } catch {}
+  if (settings.searchGlobalShortcut === false) return false;
+  try {
+    return globalShortcut.register(SEARCH_SHORTCUT, () => {
+      if (!win || win.isDestroyed()) return;
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+      win.webContents.send("search:open");
+    });
+  } catch (err) {
+    console.warn("Search shortcut notice:", err.message);
+    return false;
+  }
 }
 
 // ----------------------------------------------------
