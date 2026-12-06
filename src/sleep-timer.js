@@ -9,7 +9,7 @@
      parseChoice(value)               -> { mode, minutes } | null (allowlist)
      createSleepTimer({ now, onFire, onChange, maxGapMs, endSlackMs })
        .set(choice) .cancel() .state() .tick() .update(playback)
-       .isRunning() .userPlayPause()  -> the state machine (fires once)
+       .isRunning() .userPlayPause() .trackChosen()  -> the state machine (fires once)
      createController(deps)           -> timer + pause / fade / tray report logic
      mount(deps)                      -> controller wired to LUMEN's DOM
      sanitizeReport(raw)              -> the renderer's state, checked in main
@@ -109,6 +109,7 @@
     let minutes = 0;
     let deadline = 0;
     let armedKey = null;     // end-of-song: the song it waits for (null: waits for one to play)
+    let rearmUntil = 0;      // end-of-song: a song the user just chose takes over until then
     let sleptThrough = false;
     let lastNow = readClock(0);
     let playback = normalizePlayback(null);
@@ -136,6 +137,7 @@
       minutes = 0;
       deadline = 0;
       armedKey = null;
+      rearmUntil = 0;
       sleptThrough = false;
     }
 
@@ -195,7 +197,14 @@
         armedKey = trackKey; // a song started: the timer runs until it ends
         changed();
       } else if (trackKey && trackKey !== armedKey) {
-        return fire("track-change");
+        if (rearmUntil && readClock(0) <= rearmUntil) {
+          // The user chose this song (Search & Play): the timer now runs until it ends
+          armedKey = trackKey;
+          rearmUntil = 0;
+          changed();
+        } else {
+          return fire("track-change");
+        }
       }
       if (trackKey === armedKey && playing && durationMs > 0 && progressMs >= durationMs - endSlackMs) {
         return fire("song-end");
@@ -211,6 +220,14 @@
     // for a song is not running yet: pressing Play starts the song it waits for.
     function userPlayPause() {
       return isRunning() ? cancel() : false;
+    }
+
+    // The user chose a song to play (Search & Play). "End of this song" moves to that
+    // song instead of firing on the track change; a minutes timer keeps running.
+    function trackChosen(windowMs = 20000) {
+      if (mode !== "end-of-song" || armedKey === null) return false;
+      rearmUntil = readClock(0) + Math.max(0, Number(windowMs) || 0);
+      return true;
     }
 
     function state() {
@@ -231,7 +248,7 @@
       return { mode: "off", minutes: 0, endsAt: null, remainingMs: null, waiting: false };
     }
 
-    return { set, cancel, state, tick, update, isRunning, userPlayPause };
+    return { set, cancel, state, tick, update, isRunning, userPlayPause, trackChosen };
   }
 
   // ----------------------------------------------------
@@ -435,6 +452,7 @@
       step,
       command,
       userPlayPause,
+      trackChosen: () => timer.trackChosen(),
       interact: () => { if (dimmed) wake(); },
       isDimmed: () => dimmed,
       lastFire: () => firing

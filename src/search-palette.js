@@ -1176,6 +1176,11 @@
       actionBusy = true;
       rootEl.classList.add("lsp-busy");
       let res;
+      // A song chosen to play now (not queued): tell LUMEN first (the sleep timer's
+      // "End of this song" moves to it instead of pausing it on the track change)
+      if (!queue && deps.onPlayChosen) {
+        try { deps.onPlayChosen(); } catch {}
+      }
       try {
         res = await lumen.searchSpotifyPlay({ uri: r.uri, action: queue ? "queue" : "play" });
       } catch (err) {
@@ -1238,6 +1243,9 @@
       actionBusy = true;
       rootEl.classList.add("lsp-busy");
       let res;
+      if (deps.onPlayChosen) {
+        try { deps.onPlayChosen(); } catch {}
+      }
       try {
         res = await lumen.searchAppleMusicPlay({ id: r.id });
       } catch (err) {
@@ -1314,6 +1322,10 @@
     }
 
     function show() {
+      // One overlay at a time: e.g. the lyric card menu closes first
+      if (deps.onOpen) {
+        try { deps.onOpen(); } catch {}
+      }
       lastFocus = document.activeElement;
       isOpen = true;
       rootEl.hidden = false;

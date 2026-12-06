@@ -3170,7 +3170,10 @@ try {
       lrclibHeaders,
       onSpotifyPolicy: (code, source) => handleSpotifyPolicyError(code, source),
       useSystemMedia: () => useSystemMediaInstead(), // free accounts: LUMEN follows the Spotify app itself
-      isPointerHeld: () => !!everywherePointerIn || toastHoldsPointer
+      isPointerHeld: () => !!everywherePointerIn || toastHoldsPointer || !!(window.LumenLyricCard && window.LumenLyricCard.isOpen()),
+      // 4.2 integration: one overlay at a time, and a chosen song re-arms "End of this song"
+      onOpen: () => { if (window.LumenLyricCard && window.LumenLyricCard.isOpen()) window.LumenLyricCard.closeMenu({ keepFocus: true }); },
+      onPlayChosen: () => { if (sleepTimer && sleepTimer.trackChosen) sleepTimer.trackChosen(); }
     });
   }
 } catch (err) {
@@ -3213,13 +3216,14 @@ function setupLyricCard() {
       copy: (dataUrl) => window.lumen.copyLyricCard(dataUrl),
       save: (dataUrl, title) => window.lumen.saveLyricCard(dataUrl, title),
       fetchArtwork: (url) => window.lumen.fetchArtwork(url),
-      canOpen: () => (settings.mode || "desktop") !== "pill" && $("proModal")?.style.display !== "flex",
+      canOpen: () => (settings.mode || "desktop") !== "pill" && $("proModal")?.style.display !== "flex" && !(searchPalette && searchPalette.isOpen()),
       // The click-through Everywhere overlay takes the mouse while the menu is open...
       holdPointer: () => {
         if (settings.mode === "everywhere") window.lumen.setIgnoreMouse(false);
       },
       // ...and gives it back after, unless the pointer is on the HUD or an action toast
       releasePointer: () => {
+        if (searchPalette && searchPalette.isOpen()) return; // the palette still needs the mouse
         if (settings.mode === "everywhere" && settings.clickThrough && !everywherePointerIn && !toastHoldsPointer) {
           window.lumen.setIgnoreMouse(true);
         }

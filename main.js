@@ -795,12 +795,12 @@ function createTray() {
       trayIconInfo = { empty: icon.isEmpty() };
     }
     tray = new Tray(icon);
-    tray.setToolTip("LUMEN 4.1 by Alok Shukla — Lyric Themes Edition");
+    tray.setToolTip("LUMEN 4.2 by Alok Shukla — Search & Share Edition");
 
     // LUMEN 4.2 — Sleep timer: the tray menu is rebuilt when the timer's labels change
     const buildTrayMenu = () => Menu.buildFromTemplate([
       {
-        label: "LUMEN 4.1 by Alok Shukla",
+        label: "LUMEN 4.2 by Alok Shukla",
         enabled: false
       },
       { type: "separator" },

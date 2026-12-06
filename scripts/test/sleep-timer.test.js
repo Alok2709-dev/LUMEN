@@ -257,6 +257,34 @@ test("end of song: fires when the track changes", () => {
   assert.equal(fired.length, 1, "fires once");
 });
 
+test("end of song: a song chosen in Search & Play takes over instead of being paused", () => {
+  const { clock, timer, fired } = makeTimer();
+  timer.update(playing("a|x", 50_000));
+  timer.set("end-of-song");
+  assert.equal(timer.trackChosen(), true);
+  clock.advance(3000);
+  timer.update(playing("b|y", 500)); // the chosen song starts
+  assert.equal(fired.length, 0, "the chosen song is not paused");
+  assert.equal(timer.state().remainingMs, 199_500, "now counts down the chosen song");
+  const info = timer.update(playing("c|z", 1000)); // the song after it
+  assert.equal(info.reason, "track-change");
+  assert.equal(fired.length, 1);
+});
+
+test("end of song: the Search & Play hand-over expires; minutes timers ignore it", () => {
+  const { clock, timer, fired } = makeTimer();
+  timer.update(playing("a|x", 50_000));
+  timer.set("end-of-song");
+  timer.trackChosen();
+  clock.advance(60_000); // the chosen song never started (e.g. play failed)
+  timer.update(playing("b|y", 500));
+  assert.equal(fired.length, 1, "a later natural track change still fires");
+  const m = makeTimer();
+  m.timer.set(15);
+  assert.equal(m.timer.trackChosen(), false);
+  assert.equal(m.timer.state().mode, "minutes");
+});
+
 test("end of song: fires within about 1 s of the end by progress", () => {
   const { timer, fired } = makeTimer();
   timer.update(playing("a|x", 190_000));
