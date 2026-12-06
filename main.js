@@ -1289,12 +1289,14 @@ ipcMain.handle("spotify:current", async () => {
 });
 
 // Spotify Playback Control IPCs.
-// Resolve to true on success, or { ok: false, error, errorCode?, status? } on failure
-// (errorCode: see classifySpotifyError), so the renderer can explain Premium errors.
+// Resolve to true on success, or { ok: false, error, errorCode?, errorContext?, status? } on
+// failure (errorCode: see classifySpotifyError), so the renderer can explain Premium errors.
+// errorContext says what Spotify refused: "token" (signing in, so nothing works) or
+// "player" (this command; reading playback may still work).
 async function spotifyPlayerAction(endpoint, method = "POST", bodyData = null) {
   const token = await spotifyToken();
   if (!token) {
-    if (spotifyAuthError) return { ok: false, error: spotifyAuthError.error, errorCode: spotifyAuthError.errorCode };
+    if (spotifyAuthError) return { ok: false, error: spotifyAuthError.error, errorCode: spotifyAuthError.errorCode, errorContext: "token" };
     return { ok: false, error: "Spotify not connected" };
   }
 
@@ -1318,7 +1320,7 @@ async function spotifyPlayerAction(endpoint, method = "POST", bodyData = null) {
   const body = await readSpotifyBody(res);
   if (res.status === 403) {
     const errorCode = classifySpotifyError(403, body, "player");
-    if (errorCode) return { ok: false, error: spotifyErrorMessage(errorCode, "player"), errorCode, status: 403 };
+    if (errorCode) return { ok: false, error: spotifyErrorMessage(errorCode, "player"), errorCode, errorContext: "player", status: 403 };
   }
   if (res.status === 401) return { ok: false, error: "Spotify authorization expired. Reconnect in Settings.", status: 401 };
   if (res.status === 404) return { ok: false, error: "No active Spotify device. Start playing in Spotify first.", status: 404 };

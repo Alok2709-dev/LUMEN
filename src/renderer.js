@@ -259,6 +259,7 @@ function toast(message, opts) {
       action.onClick();
     });
     el.append(" ", btn);
+    placeActionToast();
   }
   el.classList.add("show");
   clearTimeout(el._toastTimeout);
@@ -268,27 +269,61 @@ function toast(message, opts) {
   }, (opts && opts.duration) || (action ? 9000 : 2800));
 }
 
+// An action toast is clickable (its button) for 9 s: keep it clear of the controls docked
+// at the bottom of the window. Pill mode places it under the pill instead (pill.css).
+const ACTION_TOAST_CLEAR_OF = {
+  desktop: ["playerController", "lyricSyncQuick"],
+  "ambient-lock": ["playerController"],
+  everywhere: ["everywhereHud"]
+};
+
+function placeActionToast() {
+  const el = $("toastPill");
+  if (!el || !el.classList.contains("has-action")) return;
+  const ids = ACTION_TOAST_CLEAR_OF[settings.mode || "desktop"];
+  const box = el.offsetParent;
+  if (!ids || !box) return;
+  let top = Infinity;
+  for (const id of ids) {
+    const node = $(id);
+    if (!node) continue;
+    const r = node.getBoundingClientRect();
+    if (r.width && r.height) top = Math.min(top, r.top);
+  }
+  if (!Number.isFinite(top)) return;
+  const bottom = Math.max(30, Math.round(box.getBoundingClientRect().bottom - top + 12));
+  el.style.setProperty("--action-toast-bottom", `${bottom}px`);
+}
+
 // An action toast must be clickable in the click-through Everywhere overlay and in the
-// Dynamic Pill window: take the mouse while the pointer is on it, give it back after
+// Dynamic Pill window: take the mouse while the pointer is on its button, give it back after
 let toastHoldsPointer = false;
+let pillPointerInside = false; // the Dynamic Pill's own hover (it owns the mouse while true)
+let everywherePointerIn = null; // Everywhere HUD / settings / clock bar under the pointer
 
 function releaseToastPointer() {
   if (!toastHoldsPointer) return;
   toastHoldsPointer = false;
   const mode = settings.mode || "desktop";
+  // Moving straight from the toast onto the pill (or the Everywhere HUD): it took the mouse
+  if (mode === "pill" && pillPointerInside) return;
+  if (mode === "everywhere" && everywherePointerIn) return;
   if (mode === "pill" || (mode === "everywhere" && settings.clickThrough)) window.lumen.setIgnoreMouse(true);
 }
 
+// Pointer events (not mouse events) like the pill: Chromium fires every pointer boundary
+// event before the mouse ones, so mixing the two families would reorder enter/leave
 function bindToastPointer() {
   const el = $("toastPill");
   if (!el) return;
-  el.addEventListener("mouseenter", () => {
+  window.addEventListener("resize", placeActionToast); // mode switches resize the window
+  el.addEventListener("pointerenter", () => {
     const mode = settings.mode || "desktop";
     if (!el.classList.contains("has-action") || (mode !== "pill" && mode !== "everywhere")) return;
     toastHoldsPointer = true;
     window.lumen.setIgnoreMouse(false);
   });
-  el.addEventListener("mouseleave", releaseToastPointer);
+  el.addEventListener("pointerleave", releaseToastPointer);
 }
 
 function formatTime(ms) {
@@ -1029,13 +1064,17 @@ async function pollSpotify(force = false) {
     if (activeMusicService !== "spotify") return; // user switched service while this poll ran
 
     if (!res || !res.connected) {
+      // A refused command's notice says the connection works: no longer true
+      if (res && res.errorCode) handleSpotifyPolicyError(res.errorCode, "read");
+      else clearSpotifyPolicyNotice("player");
       updateSpotifyStatusCard(false, res?.error || "Not Connected", res?.errorCode);
-      if (res && res.errorCode) handleSpotifyPolicyError(res.errorCode);
       demoMode = true;
       return;
     }
 
-    clearSpotifyPolicyNotice();
+    // Reads work again. An explanation for a refused play/skip/seek stays: reading
+    // playback says nothing about whether this account may control it
+    clearSpotifyPolicyNotice("read");
     updateSpotifyStatusCard(true, "Connected to Spotify");
 
     if (!res.track) {
@@ -1279,7 +1318,14 @@ function updateSpotifyStatusCard(connected, message, errorCode) {
   const policy = errorCode && SPOTIFY_POLICY_COPY[errorCode];
   let titleText;
   let subText;
-  if (connected) {
+  const playerCopy = connected && spotifyPolicySource === "player"
+    ? SPOTIFY_POLICY_COPY[spotifyPolicyKey(spotifyPolicyCode, "player")]
+    : null;
+  if (playerCopy && playerCopy.connectedTitle) {
+    // Connected and following playback, but Spotify refuses this account's commands
+    titleText = playerCopy.connectedTitle;
+    subText = playerCopy.connectedSub;
+  } else if (connected) {
     titleText = "Spotify Connected ✓";
     subText = "Live playback synchronized";
   } else if (policy) {
@@ -1298,8 +1344,11 @@ function updateSpotifyStatusCard(connected, message, errorCode) {
 // SPOTIFY 2026 DEVELOPER RULES
 // ----------------------------------------------------
 // Since early 2026 a personal Client ID (Development Mode app) only works when the app's
-// owner has Spotify Premium, for at most 5 registered users. main.js maps the Web API's
-// 403s to an errorCode; LUMEN explains it once and offers System Media (no setup).
+// owner has Spotify Premium, for at most 5 registered users, and playback commands (play,
+// pause, skip, seek) are Premium-only for the listener. main.js maps the Web API's 403s to
+// an errorCode; LUMEN explains it once and offers System Media (no setup).
+// Copy is keyed by errorCode, or "errorCode:player" for a refused playback command while
+// reading playback still works.
 
 const SPOTIFY_POLICY_COPY = {
   "premium-required": {
@@ -1308,6 +1357,14 @@ const SPOTIFY_POLICY_COPY = {
     text: "Since early 2026, Spotify only lets a Client ID connection work when the app's owner has Spotify Premium (and controlling playback from other apps is Premium-only). System Media follows the Spotify app on this computer instead: it works with free accounts and needs no setup.",
     toast: "Spotify now requires Premium for Client ID connections"
   },
+  "premium-required:player": {
+    connectedTitle: "Spotify Connected · Lyrics sync only",
+    connectedSub: "Controlling playback needs Spotify Premium · see below",
+    cardTitle: "Spotify Premium required",
+    title: "Controlling playback needs Spotify Premium",
+    text: "Your Spotify connection works: LUMEN follows what's playing and syncs the lyrics. But Spotify only lets Premium accounts play, pause, skip or seek from other apps. Use the Spotify app for that, or switch to System Media: it uses the Spotify app's own media controls on this computer, works with free accounts and needs no setup.",
+    toast: "Controlling playback from LUMEN needs Spotify Premium"
+  },
   "app-not-allowed": {
     cardTitle: "Spotify blocked this Client ID",
     title: "This Client ID isn't allowed for your account",
@@ -1315,43 +1372,66 @@ const SPOTIFY_POLICY_COPY = {
     toast: "Spotify blocked this Client ID for your account"
   }
 };
-const spotifyPolicyToasted = new Set(); // one toast per error code per session
+const spotifyPolicyToasted = new Set(); // one toast per explanation per session
 let spotifyPolicyCode = "";
+let spotifyPolicySource = ""; // "read" (polling / sign-in failed) or "player" (a command was refused)
 
-function showSpotifyPolicyNotice(code) {
-  const copy = SPOTIFY_POLICY_COPY[code];
+function spotifyPolicyKey(code, source) {
+  const key = `${code}:${source}`;
+  return SPOTIFY_POLICY_COPY[key] ? key : code;
+}
+
+function showSpotifyPolicyNotice(code, source = "read") {
+  const key = spotifyPolicyKey(code, source);
+  const copy = SPOTIFY_POLICY_COPY[key];
   const box = $("spotifyPolicyNotice");
   if (!copy || !box) return;
   spotifyPolicyCode = code;
+  spotifyPolicySource = source;
   setTextIfChanged("spotifyPolicyTitle", copy.title);
   setTextIfChanged("spotifyPolicyText", copy.text);
-  box.dataset.code = code;
+  box.dataset.code = key;
   if (box.style.display !== "flex") box.style.display = "flex";
   // The specific notice replaces the general Premium explainer (one call to action, not two)
   const general = $("spotifyPremiumBox");
   if (general) general.style.display = "none";
 }
 
-function clearSpotifyPolicyNotice() {
+// clearSpotifyPolicyNotice() clears any notice; with a source, only a notice from there
+function clearSpotifyPolicyNotice(source) {
   if (!spotifyPolicyCode) return;
+  if (source && spotifyPolicySource !== source) return;
   spotifyPolicyCode = "";
+  spotifyPolicySource = "";
   const box = $("spotifyPolicyNotice");
   if (box) box.style.display = "none";
   const general = $("spotifyPremiumBox");
   if (general) general.style.display = "";
 }
 
-// Returns true when it showed the one-time toast (so callers skip their own message)
-function handleSpotifyPolicyError(code) {
-  const copy = SPOTIFY_POLICY_COPY[code];
+// source: "read" when reading playback or signing in failed, "player" when Spotify refused
+// a play/pause/skip/seek command. Returns true when it showed the one-time toast (so
+// callers skip their own message).
+function handleSpotifyPolicyError(code, source = "read") {
+  const key = spotifyPolicyKey(code, source);
+  const copy = SPOTIFY_POLICY_COPY[key];
   if (!copy) return false;
-  showSpotifyPolicyNotice(code);
-  if (spotifyPolicyToasted.has(code)) return false;
-  spotifyPolicyToasted.add(code);
+  // A refused command never replaces the explanation for a connection that doesn't work
+  if (source === "player" && spotifyPolicyCode && spotifyPolicySource !== "player") return false;
+  showSpotifyPolicyNotice(code, source);
+  if (source === "player") refreshConnectedSpotifyCard();
+  if (spotifyPolicyToasted.has(key)) return false;
+  spotifyPolicyToasted.add(key);
   toast(copy.toast, {
     action: { label: "Use System Media (no setup)", onClick: useSystemMediaInstead }
   });
   return true;
+}
+
+// The card's connected title depends on a player notice: redraw it when that changes
+function refreshConnectedSpotifyCard() {
+  const card = $("spotifyStatusCard");
+  if (card && !card.classList.contains("disconnected")) updateSpotifyStatusCard(true);
 }
 
 function useSystemMediaInstead() {
@@ -1373,8 +1453,15 @@ async function runSpotifyAction(call) {
     return { ok: false, error: cleanIpcError(err) || "Spotify didn't accept the command" };
   }
   if (res && typeof res === "object" && res.ok === false) {
-    const policyHandled = res.errorCode ? handleSpotifyPolicyError(res.errorCode) : false;
+    // main.js marks a refused sign-in (token) apart from a refused command (player)
+    const source = res.errorContext === "token" ? "read" : "player";
+    const policyHandled = res.errorCode ? handleSpotifyPolicyError(res.errorCode, source) : false;
     return { ok: false, error: res.error || "Spotify didn't accept the command", errorCode: res.errorCode || null, policyHandled };
+  }
+  // Spotify accepted a command (e.g. the account got Premium): drop the player notice
+  if (spotifyPolicySource === "player") {
+    clearSpotifyPolicyNotice("player");
+    refreshConnectedSpotifyCard();
   }
   return { ok: true };
 }
@@ -1937,6 +2024,7 @@ function setModeUI(mode) {
   MODES.forEach((m) => document.body.classList.toggle(`mode-${m}`, m === mode));
   document.body.classList.toggle("notch-active", !!settings.notchStyle);
   syncLyricSeekAffordance();
+  placeActionToast();
 
   document.querySelectorAll(".mode-switch-btn").forEach(p => p.classList.toggle("active", p.dataset.mode === mode));
   document.querySelectorAll(".mode-card").forEach(c => c.classList.toggle("active", c.dataset.mode === mode));
@@ -2065,15 +2153,19 @@ function setupEventListeners() {
     $("ambientClockBar")
   ];
 
+  // Pointer events, like the action toast: one event family keeps "leave the old element"
+  // before "enter the new one", so a fast move between them can't end click-through
   interactiveElements.forEach(el => {
     if (!el) return;
-    el.addEventListener("mouseenter", () => {
+    el.addEventListener("pointerenter", () => {
+      everywherePointerIn = el;
       if (settings.mode === "everywhere") {
         window.lumen.setIgnoreMouse(false);
       }
     });
-    el.addEventListener("mouseleave", () => {
-      if (settings.mode === "everywhere" && settings.clickThrough) {
+    el.addEventListener("pointerleave", () => {
+      if (everywherePointerIn === el) everywherePointerIn = null;
+      if (settings.mode === "everywhere" && settings.clickThrough && !toastHoldsPointer) {
         window.lumen.setIgnoreMouse(true);
       }
     });
@@ -2530,7 +2622,7 @@ function setupEventListeners() {
       pollSpotify(true);
     } else {
       updateSpotifyStatusCard(false, data.error || "Connection failed", data.errorCode);
-      const handled = data.errorCode ? handleSpotifyPolicyError(data.errorCode) : false;
+      const handled = data.errorCode ? handleSpotifyPolicyError(data.errorCode, "read") : false;
       if (!handled) toast(data.error || "Spotify connection failed");
     }
   });
@@ -2802,6 +2894,7 @@ function initLumenModules() {
         onOffset: (delta) => adjustLyricOffset(delta),
         onExit: () => switchMode("desktop"),
         onHoverChange: (hovering) => {
+          pillPointerInside = !!hovering;
           // The pill window is click-through except while the pointer is on the pill
           if (settings.mode === "pill") window.lumen.setIgnoreMouse(!hovering);
         }

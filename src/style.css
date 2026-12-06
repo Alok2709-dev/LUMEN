@@ -2257,9 +2257,10 @@ input:checked + .slider-switch:before {
   transform: translate(-50%, 0);
 }
 
-/* LUMEN 4.1: toast with a one-click action (e.g. "Use System Media") */
+/* LUMEN 4.1: toast with a one-click action (e.g. "Use System Media").
+   Only its button takes clicks, so the toast never blocks what lies under its text */
 .toast-pill.has-action {
-  pointer-events: auto;
+  pointer-events: none;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2272,6 +2273,19 @@ input:checked + .slider-switch:before {
 
 .toast-pill:not(.show) {
   pointer-events: none;
+}
+
+.toast-pill.has-action.show .toast-action {
+  pointer-events: auto;
+}
+
+/* An action toast stays up for 9 s: it sits just above the controls docked at the bottom
+   of these modes (transport, seek bar, quick sync, Everywhere HUD). renderer.js measures
+   them into --action-toast-bottom, since their height depends on the window size */
+body.mode-desktop .toast-pill.has-action,
+body.mode-everywhere .toast-pill.has-action,
+body.mode-ambient-lock .toast-pill.has-action {
+  bottom: var(--action-toast-bottom, 120px);
 }
 
 .toast-action {
