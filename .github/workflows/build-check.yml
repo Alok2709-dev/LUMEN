@@ -45,6 +45,10 @@ jobs:
         if: matrix.os == 'macos-latest'
         run: npx electron-builder --mac --publish never
 
+      - name: Windows Smoke Tests (real taskbar / SMTC)
+        if: matrix.os == 'windows-latest'
+        run: node scripts/ci-win-smoke.js
+
       - name: Inspect macOS Build
         if: matrix.os == 'macos-latest'
         run: |

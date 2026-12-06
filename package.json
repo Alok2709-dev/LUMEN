@@ -1,7 +1,7 @@
 {
   "name": "lumen-desktop",
   "version": "4.1.0",
-  "description": "LUMEN 4.0 by Alok Shukla — Cosmic Constellation & 120 FPS ProMotion Edition: Constellation lyrics, Chameleon album-art glow, Dynamic Pill, Universal System Media, Spotify & Apple Music",
+  "description": "LUMEN 4.1 by Alok Shukla — Lyric Themes Edition: five new lyric themes (Sakura Bloom, Aurora Veil, Firefly Meadow, Bubble Pop, Rainy Window), notch-native Dynamic Pill, tap-to-seek lyrics, Constellation, Chameleon album-art glow, Universal System Media, Spotify & Apple Music",
   "main": "main.js",
   "license": "MIT",
   "author": "Alok Shukla <alokshukla2309@gmail.com>",

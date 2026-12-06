@@ -34,7 +34,7 @@ let desktopBounds = { width: 1180, height: 740, x: undefined, y: undefined };
 
 const STORE = path.join(app.getPath("userData"), "lumen-settings.json");
 
-// Display modes supported by LUMEN 4.0 ("pill" = Dynamic Pill around the notch / top-center)
+// Display modes supported by LUMEN 4.x ("pill" = Dynamic Pill around the notch / top-center)
 const VALID_MODES = ["desktop", "everywhere", "ambient-lock", "pill"];
 
 // Fixed window size for the Dynamic Pill (the pill itself grows inside this transparent area on hover)
@@ -442,6 +442,89 @@ const winTaskbar = createWinTaskbar({
   }
 });
 
+// ----------------------------------------------------
+// CI SMOKE MODE (scripts/ci-win-smoke.js). LUMEN_SMOKE_REPORT=<file> makes LUMEN
+// report what it could set up on this machine, then quit. Never set in normal use.
+// ----------------------------------------------------
+const SMOKE_REPORT = process.env.LUMEN_SMOKE_REPORT || "";
+const smoke = { secondInstances: [] };
+
+function writeSmokeReport(extra) {
+  if (!SMOKE_REPORT) return;
+  Object.assign(smoke, extra);
+  try {
+    fs.writeFileSync(SMOKE_REPORT, JSON.stringify(smoke, null, 2));
+  } catch (err) {
+    console.warn("Smoke report notice:", err.message);
+  }
+}
+
+// A 30-second quiet tone with Media Session metadata, so SMTC has a session to read
+const SMOKE_TONE_PAGE = `<!doctype html><meta charset="utf-8"><title>idle</title><script>
+(async () => {
+  const rate = 8000, n = rate * 30, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(Math.sin(i / rate * 2 * Math.PI * 440) * 600), true);
+  const audio = new Audio(URL.createObjectURL(new Blob([buf], { type: "audio/wav" })));
+  audio.loop = true;
+  navigator.mediaSession.metadata = new MediaMetadata({ title: "LUMEN Smoke", artist: "CI", album: "Smoke Test" });
+  try { await audio.play(); document.title = "playing"; } catch (e) { document.title = "error: " + e.message; }
+})();
+</script>`;
+
+async function runSmoke() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const hold = Math.max(5000, Math.min(120000, Number(process.env.LUMEN_SMOKE_HOLD_MS) || 20000));
+  await new Promise((resolve) => {
+    if (!win || win.isVisible()) resolve();
+    else win.once("show", resolve);
+  });
+  await wait(1000);
+  writeSmokeReport({
+    ready: true,
+    version: app.getVersion(),
+    platform: process.platform,
+    thumbar: win ? winTaskbar.attach(win) : false,
+    jumpList: winTaskbar.installJumpList()
+  });
+
+  let tone = null;
+  try {
+    tone = new BrowserWindow({
+      show: false,
+      webPreferences: { autoplayPolicy: "no-user-gesture-required", contextIsolation: true, nodeIntegration: false, sandbox: true }
+    });
+    await tone.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(SMOKE_TONE_PAGE));
+  } catch (err) {
+    smoke.toneError = err.message;
+  }
+
+  const media = [];
+  const end = Date.now() + hold;
+  while (Date.now() < end) {
+    await wait(1500);
+    if (tone && !tone.isDestroyed()) smoke.tonePlaying = tone.webContents.getTitle();
+    const bridge = getMediaBridge();
+    let entry = { connected: false, error: mediaBridgeLoadError || "no bridge" };
+    if (bridge) {
+      try {
+        const r = await bridge.getCurrent();
+        entry = { connected: !!r.connected, playing: !!r.playing, track: r.track || "", artist: r.artist || "", device: r.device || "", error: r.error || "" };
+      } catch (err) {
+        entry = { connected: false, error: err.message };
+      }
+    }
+    if (media.length < 40) media.push(entry);
+    writeSmokeReport({ media, modeAfter: settings.mode });
+  }
+  if (tone && !tone.isDestroyed()) tone.destroy();
+  writeSmokeReport({ done: true, modeAfter: settings.mode, media });
+  app.quit();
+}
+
 // Picking an overlay mode from the tray also brings a hidden (minimized-to-tray) window back
 function setModeFromTray(mode) {
   const applied = setMode(mode);
@@ -543,11 +626,11 @@ function createTray() {
   try {
     const icon = createTrayIcon();
     tray = new Tray(icon);
-    tray.setToolTip("LUMEN 4.0 by Alok Shukla — Cosmic Constellation Edition");
+    tray.setToolTip("LUMEN 4.1 by Alok Shukla — Lyric Themes Edition");
 
     trayMenu = Menu.buildFromTemplate([
       {
-        label: "LUMEN 4.0 by Alok Shukla",
+        label: "LUMEN 4.1 by Alok Shukla",
         enabled: false
       },
       { type: "separator" },
@@ -1738,6 +1821,7 @@ ipcMain.handle("updater:install", () => {
 
 // A second launch: bring LUMEN forward, and switch mode when a jump list entry asked for one
 app.on("second-instance", (_event, argv) => {
+  if (SMOKE_REPORT) smoke.secondInstances.push({ mode: parseModeArg(argv, VALID_MODES) });
   if (!win || win.isDestroyed()) return;
   const mode = parseModeArg(argv, VALID_MODES);
   if (mode) {
@@ -1794,6 +1878,12 @@ app.whenReady().then(() => {
   createTray();
   registerShortcuts();
   winTaskbar.installJumpList();
+  if (SMOKE_REPORT) {
+    runSmoke().catch((err) => {
+      writeSmokeReport({ error: err && err.message });
+      app.quit();
+    });
+  }
 
   // Re-dock Everywhere / Ambient Lock / Dynamic Pill when a monitor is plugged in or
   // out, or its resolution or scaling changes. applyModeToWindow re-sends the mode,

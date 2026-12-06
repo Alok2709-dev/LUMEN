@@ -894,7 +894,8 @@ async function seekPlayback(targetMs) {
   return false;
 }
 
-const LRCLIB_HEADERS = { "Lrclib-Client": "LUMEN/4.0.1 (Ambient Music Companion by Alok Shukla)" };
+// LRCLIB asks clients to identify themselves; the version follows the running app
+const lrclibHeaders = () => ({ "Lrclib-Client": `LUMEN/${appVersion} (Ambient Music Companion by Alok Shukla)` });
 
 // Browser / YouTube titles often carry "(Official Video)" etc. which break lyric matching
 function cleanTitleForLyrics(title) {
@@ -915,7 +916,7 @@ async function lrclibGet(track, artist, album, durationMs) {
   url.searchParams.set("artist_name", artist);
   if (album) url.searchParams.set("album_name", album);
   if (durationMs) url.searchParams.set("duration", String(Math.round(durationMs / 1000)));
-  const res = await fetch(url.toString(), { headers: LRCLIB_HEADERS, signal: AbortSignal.timeout(8000) });
+  const res = await fetch(url.toString(), { headers: lrclibHeaders(), signal: AbortSignal.timeout(8000) });
   if (!res.ok) return null;
   return res.json();
 }
@@ -926,7 +927,7 @@ async function lrclibSearch(track, artist, durationMs) {
   const url = new URL("https://lrclib.net/api/search");
   url.searchParams.set("track_name", track);
   if (artist) url.searchParams.set("artist_name", artist);
-  const res = await fetch(url.toString(), { headers: LRCLIB_HEADERS, signal: AbortSignal.timeout(8000) });
+  const res = await fetch(url.toString(), { headers: lrclibHeaders(), signal: AbortSignal.timeout(8000) });
   if (!res.ok) return null;
   const list = await res.json();
   if (!Array.isArray(list) || list.length === 0) return null;
@@ -1444,7 +1445,7 @@ function runDemoProgress() {
 const BATTERY_FRAME_MS = 1000 / 60;
 const MAX_VISUAL_DT_MS = 100;
 let constellationActive = false;
-let appVersion = "4.0.1";
+let appVersion = "4.1.0";
 
 // ----------------------------------------------------
 // BATTERY-AWARE REFRESH RATE & ADAPTIVE QUALITY (LUMEN 4.1)
