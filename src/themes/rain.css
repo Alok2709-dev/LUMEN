@@ -100,13 +100,18 @@ body[data-lyric-theme="rain"].mode-everywhere .theme-scene-canvas {
 
 /* ---------- current line ---------- */
 
+/* Block + balanced wrapping (instead of the base flex-wrap): a long line
+   breaks into even rows and never strands one word on a row of its own */
 .cinematic-lyrics-engine.style-rain .lyric-current {
+  display: block;
+  text-align: center;
+  text-wrap: balance;
   font-family: var(--rain-font);
   font-weight: 400;
   font-size: calc(var(--lyric-size) * 1.04);
   line-height: 1.24;
   letter-spacing: 0.005em;
-  gap: 0.06em 0.32em;
+  word-spacing: 0.08em;
   color: rgba(var(--rain-mist), 0.5);
   text-shadow: none;
 }
@@ -126,21 +131,33 @@ body.mode-ambient-lock .cinematic-lyrics-engine.style-rain .lyric-current {
 .cinematic-lyrics-engine.style-rain .rain-word {
   display: inline-block;
   position: relative;
-  color: rgba(var(--rain-mist), 0.48);
+  color: rgba(var(--rain-mist), 0.44);
   text-shadow:
-    0 0 0.1em rgba(var(--rain-mist), 0.4),
+    0 0 0.1em rgba(var(--rain-mist), 0.38),
     0 0 0.42em rgba(176, 198, 232, 0.24);
   transition:
-    color 2.8s ease 0.2s,
-    text-shadow 2.8s ease 0.2s,
+    color 0.45s ease,
+    text-shadow 0.45s ease,
     transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
-  animation: rain-condense 0.95s cubic-bezier(0.16, 1, 0.3, 1) backwards;
-  animation-delay: calc(var(--i, 0) * 55ms);
+  /* quick condense, short capped stagger: no word waits more than ~0.25 s */
+  animation: rain-condense 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(min(var(--i, 0), 8) * 30ms);
 }
 
-/* Sung: still clear, slowly fogging back a little */
+/* The word being sung and the words already sung never wait to condense
+   (the first word of a line, or a line rebuilt mid-way after a seek or a
+   mode switch): rain-condense stays first in the list (so toggling states
+   never restarts it) but runs already finished (-0.6s), and the word is
+   wiped clear at once with only a small settle, so the current line is
+   never invisible. Sung words then fog back a little (rain-fog-back starts
+   from the wiped-clear white, whatever state the word came from). */
 .cinematic-lyrics-engine.style-rain .rain-word.active {
-  color: rgba(244, 248, 255, 0.84);
+  animation-name: rain-condense, rain-wipe-in, rain-fog-back;
+  animation-duration: 0.6s, 0.45s, 2.8s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1), cubic-bezier(0.2, 0.8, 0.2, 1), ease;
+  animation-delay: -0.6s, 0s, 0.25s;
+  animation-fill-mode: backwards, both, backwards;
+  color: rgba(244, 248, 255, 0.9);
   text-shadow:
     0 0 0.06em rgba(var(--rain-mist), 0.32),
     0 0 0.5em rgba(150, 185, 240, 0.16);
@@ -154,6 +171,11 @@ body.mode-ambient-lock .cinematic-lyrics-engine.style-rain .lyric-current {
     0 0 0.32em rgba(var(--primary-rgb), 0.38),
     0 0.05em 0.45em rgba(var(--rain-ink), 0.5);
   transform: translate3d(0, -0.03em, 0) scale(1.045);
+  animation-name: rain-condense, rain-wipe-in;
+  animation-duration: 0.6s, 0.45s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1), cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation-delay: -0.6s, 0s;
+  animation-fill-mode: backwards, both;
   transition:
     color 0.22s ease,
     text-shadow 0.3s ease,
@@ -239,32 +261,39 @@ body.lyrics-seekable .cinematic-lyrics-engine.style-rain .lyric-line.seekable:ho
 body.mode-everywhere .cinematic-lyrics-engine.style-rain::before {
   inset: -42% -16%;
   background: radial-gradient(ellipse closest-side at 50% 50%,
-    rgba(10, 14, 24, 0.4) 0%,
-    rgba(10, 14, 24, 0.33) 34%,
-    rgba(10, 14, 24, 0.18) 62%,
-    rgba(10, 14, 24, 0.06) 84%,
+    rgba(10, 14, 24, 0.6) 0%,
+    rgba(10, 14, 24, 0.52) 36%,
+    rgba(10, 14, 24, 0.3) 64%,
+    rgba(10, 14, 24, 0.09) 86%,
     rgba(10, 14, 24, 0) 100%);
 }
 
+/* readability first: switching into Everywhere re-styles the words quickly */
 body.mode-everywhere .cinematic-lyrics-engine.style-rain .rain-word {
-  color: rgba(236, 242, 252, 0.7);
+  transition-duration: 0.3s, 0.3s, 0.9s;
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-rain .rain-word {
+  color: rgba(232, 239, 250, 0.84);
   text-shadow:
-    0 0 0.08em rgba(var(--rain-ink), 0.55),
-    0 0.04em 0.4em rgba(var(--rain-ink), 0.55),
-    0 0 0.45em rgba(176, 198, 232, 0.2);
+    0 0 1px rgba(var(--rain-ink), 0.8),
+    0 0 0.1em rgba(var(--rain-ink), 0.6),
+    0 0.04em 0.4em rgba(var(--rain-ink), 0.6);
 }
 
 body.mode-everywhere .cinematic-lyrics-engine.style-rain .rain-word.active {
-  color: rgba(246, 249, 255, 0.92);
+  color: rgba(248, 250, 255, 0.97);
   text-shadow:
-    0 0 0.08em rgba(var(--rain-ink), 0.6),
+    0 0 1px rgba(var(--rain-ink), 0.9),
+    0 0 0.1em rgba(var(--rain-ink), 0.65),
     0 0.04em 0.4em rgba(var(--rain-ink), 0.6);
 }
 
 body.mode-everywhere .cinematic-lyrics-engine.style-rain .rain-word.current {
   color: #ffffff;
   text-shadow:
-    0 0 0.08em rgba(var(--rain-ink), 0.7),
+    0 0 1px rgba(var(--rain-ink), 0.95),
+    0 0 0.1em rgba(var(--rain-ink), 0.75),
     0 0.04em 0.45em rgba(var(--rain-ink), 0.7),
     0 0 0.32em rgba(var(--primary-rgb), 0.45);
 }
@@ -272,9 +301,10 @@ body.mode-everywhere .cinematic-lyrics-engine.style-rain .rain-word.current {
 body.mode-everywhere .cinematic-lyrics-engine.style-rain .lyric-prev,
 body.mode-everywhere .cinematic-lyrics-engine.style-rain .lyric-next {
   font-weight: 400;
-  color: rgba(232, 238, 250, 0.74);
+  color: rgba(236, 241, 252, 0.84);
   text-shadow:
-    0 0 0.08em rgba(var(--rain-ink), 0.6),
+    0 0 1px rgba(var(--rain-ink), 0.85),
+    0 0 0.1em rgba(var(--rain-ink), 0.6),
     0 0.04em 0.4em rgba(var(--rain-ink), 0.72);
 }
 
@@ -282,8 +312,19 @@ body.mode-everywhere .cinematic-lyrics-engine.style-rain .lyric-next {
 
 /* translate / scale (not transform), so the sung word's lift composes with it */
 @keyframes rain-condense {
-  from { opacity: 0; translate: 0 -0.16em; scale: 1.03; }
+  from { opacity: 0.2; translate: 0 -0.14em; scale: 1.025; }
   to { opacity: 1; translate: 0 0; scale: 1; }
+}
+
+@keyframes rain-wipe-in {
+  from { translate: 0 -0.07em; }
+  to { translate: 0 0; }
+}
+
+/* from wiped-clear white to the sung colour of the current mode (no "to":
+   it ends on the cascade's .active colour, Everywhere included) */
+@keyframes rain-fog-back {
+  from { color: #fffdf9; }
 }
 
 @keyframes rain-drip {
@@ -294,7 +335,7 @@ body.mode-everywhere .cinematic-lyrics-engine.style-rain .lyric-next {
 }
 
 /* Adaptive quality: words stop condensing in one by one */
-body.reduced-effects .cinematic-lyrics-engine.style-rain .rain-word {
+body.reduced-effects .cinematic-lyrics-engine.style-rain .rain-word:not(.active) {
   animation-duration: 0.5s;
   animation-delay: 0s;
 }

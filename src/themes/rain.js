@@ -30,8 +30,10 @@
    Performance contract (LUMEN 120 FPS engine):
    - Frame-rate independent: every motion is scaled by dt (clamped to 50 ms).
    - No shadowBlur / ctx.filter. Discs, glows and drops are sprites painted
-     once (again only when the colours really change, throttled during
-     Chameleon morphs) and blitted with drawImage; light uses "lighter".
+     once (again only when the colours really change: during a Chameleon
+     morph at most every 300 ms, sliced over 5 frames, and the droplet
+     glass re-stamped once the colours settle) and blitted with drawImage;
+     light uses "lighter".
    - The static droplets live on one offscreen "glass" layer, blitted with a
      single drawImage per frame and edited incrementally (a droplet lands,
      a droplet is swallowed), so hundreds of droplets cost one draw call.
@@ -79,8 +81,9 @@
   const LIGHTNING_EXTRA_GAP = 14;     // s, random extra cooldown
   const LIGHTNING_CHANCE = 0.35;      // chance per eligible strong beat
   const LIGHTNING_LEN = 2.2;          // s
-  const SPRITE_REBUILD_GAP = 0.066;   // s between sprite repaints during a colour morph
-  const GLASS_REBUILD_GAP = 0.45;     // s between glass-layer repaints during a morph
+  const SPRITE_REBUILD_GAP = 0.3;     // s between sprite repaints during a colour morph
+  const SPRITE_SLICES = 5;            // a repaint is spread over 5 frames (4 tints, then the slider)
+  const GLASS_SETTLE = 0.3;           // s of stable colours before the glass layer is re-stamped
 
   const BOKEH_SPRITE = 160;
   const SOFT_SPRITE = 128;
@@ -367,7 +370,8 @@
       this.spriteDirty = true;
       this.glassDirty = false;
       this.lastSpriteBuild = -1e9;
-      this.lastGlassBuild = -1e9;
+      this.spriteStep = -1;           // >= 0 while a sliced sprite repaint is running
+      this.colorChangedAt = -1e9;
       this.trailStyle = "rgba(214,226,244,1)";
       this.streakStyle = "rgba(190,210,240,1)";
 
@@ -504,7 +508,10 @@
         this.sec[2] = tmp[2];
         changed = true;
       }
-      if (changed) this.spriteDirty = true;
+      if (changed) {
+        this.spriteDirty = true;
+        this.colorChangedAt = this.t;
+      }
     }
 
     setQuality(q) {
@@ -581,17 +588,21 @@
       this.t += dt;
       this.frameNo++;
 
-      // Colours: repaint sprites at most every ~66 ms during a morph, the glass more rarely
-      if (this.spriteDirty && this.t - this.lastSpriteBuild >= SPRITE_REBUILD_GAP) {
+      // Colours (a Chameleon morph calls setColors every frame for ~1.2 s):
+      // the light sprites are repainted at most every 300 ms, one tint per
+      // frame; the glass layer (every droplet re-stamped) only once the
+      // colours have settled, so no single frame pays for a whole repaint
+      if (this.spriteStep >= 0) {
+        this._paintSpriteSlice();
+      } else if (this.spriteDirty && this.t - this.lastSpriteBuild >= SPRITE_REBUILD_GAP) {
         this.spriteDirty = false;
         this.lastSpriteBuild = this.t;
         this._computeTints();
-        this._paintSprites();
-        this.glassDirty = true;
+        this.spriteStep = 0;
+        this._paintSpriteSlice();
       }
-      if (this.glassDirty && this.t - this.lastGlassBuild >= GLASS_REBUILD_GAP) {
+      if (this.glassDirty && this.spriteStep < 0 && !this.spriteDirty && this.t - this.colorChangedAt >= GLASS_SETTLE) {
         this.glassDirty = false;
-        this.lastGlassBuild = this.t;
         this._paintDropSprites();
         this._rebuildGlass();
       }
@@ -1435,6 +1446,24 @@
       if (!this._dropsPainted) {
         this._paintDropSprites();
         this._dropsPainted = true;
+      }
+    }
+
+    // One slice of a colour repaint: tint k's two light sprites, then the slider
+    _paintSpriteSlice() {
+      const k = this.spriteStep;
+      const t = this.tint;
+      if (k < 4) {
+        if (this.bokehDisc[k]) paintBokehDisc(this.bokehDisc[k], t[k * 3], t[k * 3 + 1], t[k * 3 + 2]);
+        if (this.bokehSoft[k]) paintBokehSoft(this.bokehSoft[k], t[k * 3], t[k * 3 + 1], t[k * 3 + 2]);
+      } else if (this.sliderSprite) {
+        paintSlider(this.sliderSprite, t);
+      }
+      if (k + 1 < SPRITE_SLICES) {
+        this.spriteStep = k + 1;
+      } else {
+        this.spriteStep = -1;
+        this.glassDirty = true;
       }
     }
 
