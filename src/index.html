@@ -115,9 +115,9 @@
         <div class="lyrics-meta-pill">
           <span class="lyrics-source" id="lyricsSourceLabel">SYNCED LYRICS · LRCLIB</span>
           <span class="lyric-sync-quick" id="lyricSyncQuick">
-            <button class="sync-btn" id="quickOffsetMinus" title="Lyrics later (−0.5s)">−0.5s</button>
-            <span class="sync-val" id="quickOffsetVal" title="Lyrics sync offset (+ = lyrics earlier)">SYNC ±0.0s</span>
-            <button class="sync-btn" id="quickOffsetPlus" title="Lyrics earlier (+0.5s)">+0.5s</button>
+            <button class="sync-btn" id="quickOffsetMinus" title="Lyrics later (−0.5s), remembered for this song">−0.5s</button>
+            <span class="sync-val" id="quickOffsetVal" title="Lyrics sync offset (+ = lyrics earlier). Click to clear this song's correction.">SYNC ±0.0s</span>
+            <button class="sync-btn" id="quickOffsetPlus" title="Lyrics earlier (+0.5s), remembered for this song">+0.5s</button>
           </span>
         </div>
       </section>
@@ -438,14 +438,27 @@
           <div class="setting-group">
             <div class="range-header">
               <span class="setting-title">LYRICS SYNC OFFSET</span>
-              <span class="range-val" id="lyricOffsetVal">±0.0s</span>
+              <span class="range-val" id="lyricOffsetVal" title="Offset in use now: all songs + this song">±0.0s</span>
+            </div>
+            <div class="offset-row-label">
+              <span>All songs <span class="offset-row-sub">(e.g. Bluetooth delay)</span></span>
+              <span class="offset-row-val" id="lyricBaseOffsetVal">±0.0s</span>
             </div>
             <div class="offset-btn-row">
-              <button class="btn-secondary" id="lyricOffsetMinus" title="Lyrics appear 0.5s later">−0.5s</button>
-              <button class="btn-secondary" id="lyricOffsetReset" title="Reset sync offset">Reset</button>
-              <button class="btn-secondary" id="lyricOffsetPlus" title="Lyrics appear 0.5s earlier">+0.5s</button>
+              <button class="btn-secondary" id="lyricOffsetMinus" title="Every song's lyrics appear 0.5s later">−0.5s</button>
+              <button class="btn-secondary" id="lyricOffsetReset" title="Reset the offset for all songs">Reset</button>
+              <button class="btn-secondary" id="lyricOffsetPlus" title="Every song's lyrics appear 0.5s earlier">+0.5s</button>
             </div>
-            <p class="setting-hint">Lyrics running late? Press <b>+0.5s</b>. Too early? Press <b>−0.5s</b>. Shortcut keys inside LUMEN: <b>[</b> and <b>]</b>.</p>
+            <div class="offset-row-label">
+              <span class="offset-song">This song <span class="offset-row-sub offset-song-name" id="lyricSongOffsetName">—</span></span>
+              <span class="offset-row-val" id="lyricSongOffsetVal">±0.0s</span>
+            </div>
+            <div class="offset-btn-row">
+              <button class="btn-secondary" id="lyricSongOffsetMinus" title="This song's lyrics appear 0.5s later">−0.5s</button>
+              <button class="btn-secondary" id="lyricSongOffsetReset" title="Forget this song's correction">Reset</button>
+              <button class="btn-secondary" id="lyricSongOffsetPlus" title="This song's lyrics appear 0.5s earlier">+0.5s</button>
+            </div>
+            <p class="setting-hint">Lyrics running late? Press <b>+0.5s</b>. Too early? Press <b>−0.5s</b>. Nudges under the lyrics, in the Dynamic Pill and the <b>[</b> / <b>]</b> keys are remembered for each song and come back the next time it plays (click the SYNC value under the lyrics to clear it). Tip: click the previous or next lyric line to jump there.</p>
           </div>
 
           <div class="setting-group toggle-row">
@@ -543,15 +556,28 @@
                 <div class="spotify-status-indicator" id="spotifyStatusDot"></div>
                 <div class="spotify-status-text">
                   <div class="title" id="spotifyStatusTitle">Not Connected</div>
-                  <div class="subtitle" id="spotifyStatusSubtitle">Connect your Spotify Developer App below</div>
+                  <div class="subtitle" id="spotifyStatusSubtitle">Needs Spotify Premium · System Media works with free accounts</div>
                 </div>
               </div>
+            </div>
+
+            <!-- Shown when Spotify refuses this Client ID (2026 developer rules) -->
+            <div class="setting-group spotify-policy-notice" id="spotifyPolicyNotice" style="display: none;">
+              <div class="policy-title" id="spotifyPolicyTitle">Spotify now needs Premium for this connection</div>
+              <p class="policy-text" id="spotifyPolicyText"></p>
+              <button class="btn-primary" id="spotifyPolicyUseSystem">Use System Media (no setup)</button>
+            </div>
+
+            <div class="setting-group info-box spotify-premium-box" id="spotifyPremiumBox">
+              <div class="info-title">Spotify Premium needed</div>
+              <p>Since early 2026, Spotify only lets a Client ID connection work when the app's owner has Spotify Premium, for up to 5 registered users per Client ID. On a free account? <b>System Media</b> follows the Spotify app with no Client ID and no setup, and works with free accounts.</p>
+              <button class="btn-secondary" id="spotifyUseSystemMedia">Use System Media (no setup)</button>
             </div>
 
             <div class="setting-group">
               <label class="setting-title">SPOTIFY CLIENT ID</label>
               <input type="text" id="spotifyClientIdInput" class="lumen-input" placeholder="Paste your 32-character Client ID">
-              <p class="setting-hint">From your Spotify Developer Dashboard (<a href="#" id="linkSpotifyDashboard">developer.spotify.com/dashboard</a>).</p>
+              <p class="setting-hint">From your Spotify Developer Dashboard (<a href="#" id="linkSpotifyDashboard">developer.spotify.com/dashboard</a>). Your Spotify account needs Premium, and other people using your Client ID must be added under User Management (max 5).</p>
             </div>
 
             <div class="setting-group">
@@ -624,10 +650,11 @@
               <span class="range-val" id="fpsMeterVal">— FPS</span>
             </div>
             <select class="lumen-select" id="frameRateSelect">
-              <option value="auto">Auto / ProMotion 120+ FPS (native refresh rate)</option>
-              <option value="battery">60 FPS Battery Saver</option>
+              <option value="auto">Auto: native refresh rate, 60 FPS on battery</option>
+              <option value="max">Maximum: ProMotion 120+ FPS, even on battery</option>
+              <option value="battery">60 FPS Battery Saver (always)</option>
             </select>
-            <p class="setting-hint" id="frameRateHint">Auto follows your display (60 / 120 / 144 / 240Hz). Lyric timing is frame-rate independent either way.</p>
+            <p class="setting-hint" id="frameRateHint">Plugged in: your display's native refresh rate (60 / 120 / 144 / 240Hz). 60 FPS on battery. Lyric timing is frame-rate independent.</p>
           </div>
 
           <div class="setting-group toggle-row">

@@ -46,6 +46,9 @@ contextBridge.exposeInMainWorld("lumen", {
   getDisplayInfo: () => ipcRenderer.invoke("display:info"),
   getAppInfo: () => ipcRenderer.invoke("app:info"),
 
+  // LUMEN 4.1: battery-aware refresh rate ({ onBattery })
+  onPowerChanged: (callback) => ipcRenderer.on("power:changed", (_e, data) => callback(data)),
+
   // Events & Shortcuts
   onSpotifyStatus: (callback) => ipcRenderer.on("spotify:status", (_e, data) => callback(data)),
   onToast: (callback) => ipcRenderer.on("toast", (_e, msg) => callback(msg)),

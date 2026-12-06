@@ -313,6 +313,84 @@ body.notch-active .notch-glow {
   flex: 1;
 }
 
+/* LUMEN 4.1: base offset (all songs) + this song's remembered correction */
+.offset-row-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #b9aea6;
+}
+
+.offset-row-sub {
+  font-weight: 500;
+  color: #7d746e;
+}
+
+.offset-song {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.offset-row-val {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--primary-color);
+}
+
+/* Quick SYNC value: tinted when this song has its own correction; click clears it */
+#quickOffsetVal {
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+#quickOffsetVal.has-song-offset {
+  color: rgba(var(--primary-rgb), 0.95);
+}
+
+/* LUMEN 4.1: Spotify 2026 developer rules */
+.spotify-policy-notice {
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 170, 64, 0.45);
+  background: linear-gradient(135deg, rgba(255, 140, 32, 0.14) 0%, rgba(20, 16, 22, 0.6) 100%);
+}
+
+.policy-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: #ffd27a;
+}
+
+.policy-text {
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: #c9bdb4;
+}
+
+.spotify-policy-notice .btn-primary,
+.spotify-premium-box .btn-secondary {
+  flex: none;
+}
+
+.spotify-premium-box .btn-secondary {
+  margin-top: 8px;
+  width: 100%;
+}
+
+/* #spotifyConfigSection stacks its groups with no gap: give the explainers room */
+.spotify-policy-notice,
+.spotify-premium-box {
+  margin-bottom: 16px;
+}
+
 .apple-music-card {
   border-color: rgba(252, 60, 68, 0.4) !important;
   background: linear-gradient(135deg, rgba(252, 60, 68, 0.12) 0%, rgba(20, 16, 22, 0.6) 100%) !important;
@@ -874,6 +952,48 @@ body.mode-ambient-lock .clock-sub {
   text-shadow: 0 0 20px rgba(255, 224, 130, 0.5);
 }
 
+/* LUMEN 4.1: tap the previous / next line to jump there. body.lyrics-seekable is only set
+   where clicks reach LUMEN (not in the click-through Everywhere overlay, not in the pill);
+   .seekable only on lines with a synced timestamp. The highlight is a pseudo-element, so
+   hovering never changes the layout. */
+.lyric-prev,
+.lyric-next {
+  position: relative;
+}
+
+body.lyrics-seekable .lyric-line.seekable {
+  cursor: pointer;
+}
+
+body.lyrics-seekable .lyric-line.seekable::before {
+  content: "";
+  position: absolute;
+  inset: -6px -16px;
+  border-radius: 14px;
+  background: rgba(var(--primary-rgb), 0.08);
+  box-shadow: inset 0 0 0 1px rgba(var(--primary-rgb), 0.22);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  z-index: -1;
+}
+
+body.lyrics-seekable .lyric-line.seekable:hover {
+  color: rgba(255, 238, 220, 0.66);
+  filter: none;
+}
+
+body.lyrics-seekable .style-constellation .lyric-line.seekable:hover {
+  color: rgba(222, 230, 255, 0.7);
+}
+
+body.lyrics-seekable .lyric-line.seekable:hover::before {
+  opacity: 1;
+}
+
+body.lyrics-seekable .lyric-line.seekable:active::before {
+  background: rgba(var(--primary-rgb), 0.16);
+}
+
 /* Gentle entrance whenever a new lyric line starts (GPU: opacity + transform only) */
 .lyric-current.line-enter {
   animation: lumen-line-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -1010,6 +1130,48 @@ body.mode-desktop .constellation-canvas {
   .lyric-current.line-enter {
     animation: none !important;
   }
+}
+
+/* LUMEN 4.1 adaptive quality (body.reduced-effects, set when frames stay slow): the same
+   look, but the big blurred glow layers stop changing size / blur radius with every beat
+   (each change re-rasterizes them) and the constellation words stop floating. Opacity
+   still follows the music (compositor-only). */
+body.reduced-effects .edge-glow {
+  filter: blur(var(--ambient-blur));
+  will-change: opacity;
+}
+
+body.reduced-effects .edge-top {
+  height: calc(var(--border-thickness) + 40px);
+}
+
+body.reduced-effects .edge-bottom {
+  height: calc(var(--border-thickness) + 45px);
+}
+
+body.reduced-effects .edge-left,
+body.reduced-effects .edge-right {
+  width: calc(var(--border-thickness) + 40px);
+}
+
+body.reduced-effects .screen-perimeter-glow::before {
+  box-shadow: inset 0 0 20px rgba(var(--primary-rgb), 0.3),
+              0 0 25px rgba(var(--primary-rgb), 0.4);
+}
+
+body.reduced-effects .cosmic-word {
+  animation: cosmic-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+  will-change: auto;
+}
+
+body.reduced-effects .cosmic-word.current::before {
+  transform: translate(-50%, -50%) scale(0.97);
+}
+
+body.reduced-effects .cosmic-word.current::after {
+  animation: none;
+  opacity: 0.8;
 }
 
 /* Chameleon: lyric accents follow the album-art palette */
@@ -2058,6 +2220,57 @@ input:checked + .slider-switch:before {
 .toast-pill.show {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+/* LUMEN 4.1: toast with a one-click action (e.g. "Use System Media") */
+.toast-pill.has-action {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 32px));
+  white-space: normal;
+  line-height: 1.4;
+  padding: 7px 8px 7px 18px;
+}
+
+.toast-pill:not(.show) {
+  pointer-events: none;
+}
+
+.toast-action {
+  flex: none;
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.6px;
+  color: #fff;
+  background: rgba(var(--primary-rgb), 0.22);
+  border: 1px solid rgba(var(--primary-rgb), 0.65);
+  border-radius: 14px;
+  padding: 5px 12px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.toast-action:hover {
+  background: rgba(var(--primary-rgb), 0.4);
+}
+
+/* The Dynamic Pill's toast chip is one ellipsized line; an action toast may wrap */
+body.mode-pill .toast-pill.has-action {
+  white-space: normal;
+  overflow: visible;
+  max-width: 440px;
+  flex-wrap: wrap;
+  justify-content: center;
+  text-align: center;
+  padding: 6px 10px;
+}
+
+body.mode-pill .toast-pill.has-action .toast-action {
+  font-size: 9px;
+  padding: 3px 10px;
 }
 
 /* ==========================================================================

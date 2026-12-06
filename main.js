@@ -11,7 +11,8 @@ const {
   screen,
   session,
   desktopCapturer,
-  net
+  net,
+  powerMonitor
 } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const path = require("path");
@@ -61,10 +62,11 @@ let settings = {
   lyricFont: "syne", // "syne" | "manrope" | "serif"
   wordHighlight: true,
   estimatedWords: true,
-  lyricOffset: 0, // seconds, LRC convention: positive = lyrics appear earlier
+  lyricOffset: 0, // seconds, LRC convention: positive = lyrics appear earlier (base for every song)
+  lyricOffsets: {}, // per-song corrections on top of lyricOffset: { "artist|title": seconds }, LRU order
   chameleon: false, // Auto-Match Album Art colors
   vinylSpin: false, // Spinning vinyl artwork
-  frameRateMode: "auto", // "auto" (native 120/144/240Hz) | "battery" (60 FPS cap)
+  frameRateMode: "auto", // "auto" (native on power, 60 FPS on battery) | "max" (always native) | "battery" (always 60)
   clickThrough: false,
   launchAtLogin: false,
   minimizeToTray: true,
@@ -85,8 +87,101 @@ let settings = {
 // No Chromium GPU switches are forced: GPU rasterization is already on by default
 // on supported Windows and macOS GPUs, and forcing it would also turn it on for GPUs
 // Chromium blocks for rendering glitches (VMs, older drivers). requestAnimationFrame
-// follows the display's native refresh rate; "battery" mode is a 60 FPS cap applied
-// by the renderer at once.
+// follows the display's native refresh rate; the renderer caps it at 60 FPS in
+// "battery" mode, and in "auto" mode while the computer runs on battery (see
+// setupPowerMonitor below).
+
+// ----------------------------------------------------
+// SETTINGS VALIDATION (pure helpers: no Electron APIs, unit-tested)
+// ----------------------------------------------------
+
+const SETTINGS_ALLOWED = [
+  "spotifyClientId",
+  "primaryColor",
+  "secondaryColor",
+  "gradientStyle",
+  "glow",
+  "borderThickness",
+  "ambientBlur",
+  "cornerRadius",
+  "notchStyle",
+  "audioReactive",
+  "bassSensitivity",
+  "beatSensitivity",
+  "smoothing",
+  "lyricSize",
+  "lyricStyle",
+  "lyricFont",
+  "wordHighlight",
+  "estimatedWords",
+  "clickThrough",
+  "launchAtLogin",
+  "minimizeToTray",
+  "screensaverTimeout",
+  "displayId"
+];
+
+const FRAME_RATE_MODES = ["auto", "max", "battery"];
+const LYRIC_OFFSET_LIMIT = 10; // seconds, either direction
+const LYRIC_OFFSETS_MAX_ENTRIES = 300;
+const LYRIC_OFFSET_KEY_MAX = 200;
+
+function clampLyricOffset(n) {
+  return Math.max(-LYRIC_OFFSET_LIMIT, Math.min(LYRIC_OFFSET_LIMIT, Math.round(n * 10) / 10));
+}
+
+// Per-song lyric corrections: { "artist|title": seconds }. Anything that is not a plain
+// object is rejected (undefined); entries with a bad key or a non-finite number are
+// dropped; values are rounded to 0.1s and clamped; zero means "no correction" and is
+// dropped. Insertion order is least -> most recently used, so the newest 300 are kept.
+function sanitizeLyricOffsets(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return undefined;
+  const entries = [];
+  for (const key of Object.keys(value)) {
+    if (!key || key.length > LYRIC_OFFSET_KEY_MAX || key === "__proto__") continue;
+    const n = value[key];
+    if (typeof n !== "number" || !Number.isFinite(n)) continue;
+    const seconds = clampLyricOffset(n);
+    if (seconds === 0) continue;
+    entries.push([key, seconds]);
+  }
+  const out = {};
+  for (const [key, seconds] of entries.slice(-LYRIC_OFFSETS_MAX_ENTRIES)) out[key] = seconds;
+  return out;
+}
+
+// Settings with a validator: undefined = rejected (the stored value is kept)
+const SETTINGS_VALIDATORS = {
+  lyricStyle: (v) => (["reel-3d", "cinematic", "minimal", "constellation"].includes(v) ? v : undefined),
+  musicService: (v) => (["spotify", "apple-music", "universal"].includes(v) ? v : undefined),
+  frameRateMode: (v) => (FRAME_RATE_MODES.includes(v) ? v : undefined),
+  chameleon: (v) => !!v,
+  vinylSpin: (v) => !!v,
+  lyricOffset: (v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return undefined;
+    return clampLyricOffset(n);
+  },
+  lyricOffsets: sanitizeLyricOffsets
+};
+
+// The accepted part of a settings:save patch (allowed keys as-is, validated keys cleaned)
+function sanitizeSettingsPatch(patch) {
+  const clean = {};
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return clean;
+  const has = (key) => Object.prototype.hasOwnProperty.call(patch, key);
+  for (const key of SETTINGS_ALLOWED) {
+    if (has(key) && !(key in SETTINGS_VALIDATORS)) clean[key] = patch[key];
+  }
+  for (const [key, validate] of Object.entries(SETTINGS_VALIDATORS)) {
+    if (!has(key)) continue;
+    const value = validate(patch[key]);
+    if (value !== undefined) clean[key] = value;
+  }
+  return clean;
+}
 
 function loadSettings() {
   try {
@@ -104,6 +199,10 @@ function loadSettings() {
       }
       delete settings.encryptedTokens;
     }
+
+    // A hand-edited or older settings file must not break the lyric engine or the frame loop
+    settings.lyricOffsets = sanitizeLyricOffsets(settings.lyricOffsets) || {};
+    if (!FRAME_RATE_MODES.includes(settings.frameRateMode)) settings.frameRateMode = "auto";
 
     // Safety: Always start in clickable, interactive Desktop window mode on launch
     settings.mode = "desktop";
@@ -681,71 +780,21 @@ ipcMain.handle("license:activate", (_e, key) => {
 ipcMain.handle("settings:get", () => getSafeSettings());
 
 ipcMain.handle("settings:save", (_e, patch) => {
-  const allowed = [
-    "spotifyClientId",
-    "primaryColor",
-    "secondaryColor",
-    "gradientStyle",
-    "glow",
-    "borderThickness",
-    "ambientBlur",
-    "cornerRadius",
-    "notchStyle",
-    "audioReactive",
-    "bassSensitivity",
-    "beatSensitivity",
-    "smoothing",
-    "lyricSize",
-    "lyricStyle",
-    "lyricFont",
-    "wordHighlight",
-    "estimatedWords",
-    "clickThrough",
-    "launchAtLogin",
-    "minimizeToTray",
-    "screensaverTimeout",
-    "displayId"
-  ];
+  // Allowed keys are stored as sent; LUMEN 4.x settings are validated first (see SETTINGS_VALIDATORS)
+  const clean = sanitizeSettingsPatch(patch);
 
-  // LUMEN 4.0 settings are validated before being stored
-  const validators = {
-    lyricStyle: (v) => (["reel-3d", "cinematic", "minimal", "constellation"].includes(v) ? v : undefined),
-    musicService: (v) => (["spotify", "apple-music", "universal"].includes(v) ? v : undefined),
-    frameRateMode: (v) => (v === "battery" ? "battery" : "auto"),
-    chameleon: (v) => !!v,
-    vinylSpin: (v) => !!v,
-    lyricOffset: (v) => {
-      const n = Number(v);
-      if (!Number.isFinite(n)) return undefined;
-      return Math.max(-10, Math.min(10, Math.round(n * 10) / 10));
-    }
-  };
+  const displayChanged = "displayId" in clean && clean.displayId !== settings.displayId;
 
-  if (!patch || typeof patch !== "object") patch = {};
+  Object.assign(settings, clean);
 
-  let displayChanged = false;
-  if ("displayId" in patch && patch.displayId !== settings.displayId) {
-    displayChanged = true;
-  }
-
-  for (const key of allowed) {
-    if (key in patch && !(key in validators)) settings[key] = patch[key];
-  }
-
-  for (const [key, validate] of Object.entries(validators)) {
-    if (!(key in patch)) continue;
-    const value = validate(patch[key]);
-    if (value !== undefined) settings[key] = value;
-  }
-
-  if ("launchAtLogin" in patch) {
+  if ("launchAtLogin" in clean) {
     try {
-      app.setLoginItemSettings({ openAtLogin: !!patch.launchAtLogin });
+      app.setLoginItemSettings({ openAtLogin: !!clean.launchAtLogin });
     } catch {}
   }
 
-  if ("clickThrough" in patch && settings.mode === "everywhere" && win) {
-    win.setIgnoreMouseEvents(!!patch.clickThrough, { forward: true });
+  if ("clickThrough" in clean && settings.mode === "everywhere" && win) {
+    win.setIgnoreMouseEvents(!!clean.clickThrough, { forward: true });
   }
 
   if (displayChanged && win) {
@@ -839,6 +888,92 @@ ipcMain.handle("audio:get-source-id", async () => {
 // SPOTIFY AUTHENTICATION & PLAYBACK API
 // ----------------------------------------------------
 
+// Spotify's 2026 developer rules: a Development Mode app (a personal Client ID) only
+// works when the app's owner has Spotify Premium, and for at most 5 registered users.
+// Everyone else gets HTTP 403 from the Web API. These are mapped to a structured
+// errorCode so the renderer can explain it and offer System Media (works with free
+// accounts, no setup):
+//   "premium-required"  Premium is needed (the owner's, or the listener's for playback control)
+//   "app-not-allowed"   this Client ID does not allow this account (not registered / user limit)
+
+function escapeHtmlText(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// Flattens a Spotify error body (JSON object or plain text) into one searchable string
+function spotifyErrorText(body) {
+  if (body === null || body === undefined) return "";
+  if (typeof body === "string") return body.trim();
+  if (typeof body !== "object") return String(body);
+  const parts = [];
+  const push = (v) => {
+    if (typeof v === "string" && v.trim()) parts.push(v.trim());
+  };
+  if (body.error && typeof body.error === "object") {
+    push(body.error.message);
+    push(body.error.reason);
+  } else {
+    push(body.error);
+  }
+  push(body.error_description);
+  push(body.message);
+  push(body.reason);
+  return parts.join(" · ");
+}
+
+const SPOTIFY_PREMIUM_PATTERN = /premium/i;
+const SPOTIFY_NOT_ALLOWED_PATTERN = /may not be registered|not registered|developer\.spotify\.com\/dashboard|not approved|user limit|too many users|development mode|allowlist|allow-list|whitelist/i;
+
+/**
+ * @param {number} status   HTTP status of the Spotify response
+ * @param {object|string} body  parsed JSON body, or the raw text when it was not JSON
+ * @param {"read"|"player"|"token"} context  what was called: reading playback,
+ *        a playback command, or the accounts token endpoint
+ * @returns {"premium-required"|"app-not-allowed"|null}
+ */
+function classifySpotifyError(status, body, context = "read") {
+  const code = Number(status) || 0;
+  const tokenCall = context === "token";
+  if (code !== 403 && !(tokenCall && (code === 400 || code === 401))) return null;
+  const text = spotifyErrorText(body);
+  if (SPOTIFY_PREMIUM_PATTERN.test(text)) return "premium-required";
+  if (SPOTIFY_NOT_ALLOWED_PATTERN.test(text)) return "app-not-allowed";
+  if (code !== 403 || text) return null; // another, explained error (bad scope, restriction, invalid client…)
+  // A bare 403: reading playback or signing in is never forbidden for a working Client ID,
+  // while playback commands are Premium-only for the listener
+  return context === "player" ? "premium-required" : "app-not-allowed";
+}
+
+function spotifyErrorMessage(errorCode, context = "read") {
+  if (errorCode === "premium-required") {
+    return context === "player"
+      ? "Spotify only lets Premium accounts control playback from apps. System Media works with free accounts (no setup)."
+      : "Spotify now needs Spotify Premium for a Client ID connection. System Media works with free accounts (no setup).";
+  }
+  if (errorCode === "app-not-allowed") {
+    return "Spotify blocked this Client ID for your account (Development Mode apps: owner needs Premium, max 5 registered users). System Media works with free accounts (no setup).";
+  }
+  return "";
+}
+
+// Reads a Spotify response body: JSON when it parses, otherwise the raw text
+async function readSpotifyBody(response) {
+  let raw = "";
+  try {
+    raw = await response.text();
+  } catch {
+    return "";
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+
+// Last refused sign-in / token refresh, reported by spotify:current while no token works
+let spotifyAuthError = null;
+
 async function spotifyToken() {
   if (settings.accessToken && Date.now() < settings.tokenExpiresAt - 60000) {
     return settings.accessToken;
@@ -857,12 +992,18 @@ async function spotifyToken() {
         refresh_token: settings.refreshToken
       })
     });
-    const body = await response.json();
+    const body = await readSpotifyBody(response);
     if (!response.ok) {
-      throw new Error(body.error_description || "Spotify token refresh failed");
+      const errorCode = classifySpotifyError(response.status, body, "token");
+      spotifyAuthError = errorCode ? { errorCode, error: spotifyErrorMessage(errorCode) } : null;
+      throw new Error(spotifyErrorText(body) || "Spotify token refresh failed");
     }
+    if (!body || typeof body !== "object" || !body.access_token) {
+      throw new Error("Spotify token refresh returned no token");
+    }
+    spotifyAuthError = null;
     settings.accessToken = body.access_token;
-    settings.tokenExpiresAt = Date.now() + body.expires_in * 1000;
+    settings.tokenExpiresAt = Date.now() + (Number(body.expires_in) || 3600) * 1000;
     if (body.refresh_token) settings.refreshToken = body.refresh_token;
     saveSettings();
     return settings.accessToken;
@@ -929,12 +1070,19 @@ ipcMain.handle("spotify:connect", async () => {
           code_verifier: verifier
         })
       });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error_description || body.error || "Token exchange failed");
+      const body = await readSpotifyBody(response);
+      if (!response.ok) {
+        const errorCode = classifySpotifyError(response.status, body, "token");
+        const err = new Error(errorCode ? spotifyErrorMessage(errorCode) : (spotifyErrorText(body) || "Token exchange failed"));
+        err.errorCode = errorCode;
+        throw err;
+      }
+      if (!body || typeof body !== "object" || !body.access_token) throw new Error("Token exchange returned no token");
 
+      spotifyAuthError = null;
       settings.accessToken = body.access_token;
       settings.refreshToken = body.refresh_token || settings.refreshToken;
-      settings.tokenExpiresAt = Date.now() + body.expires_in * 1000;
+      settings.tokenExpiresAt = Date.now() + (Number(body.expires_in) || 3600) * 1000;
       saveSettings();
 
       res.writeHead(200, { "Content-Type": "text/html" });
@@ -954,8 +1102,8 @@ ipcMain.handle("spotify:connect", async () => {
       if (win) win.webContents.send("spotify:status", { connected: true });
     } catch (e) {
       res.writeHead(500, { "Content-Type": "text/html" });
-      res.end(`<h2>LUMEN authorization error: ${e.message}</h2>`);
-      if (win) win.webContents.send("spotify:status", { connected: false, error: e.message });
+      res.end(`<h2>LUMEN authorization error: ${escapeHtmlText(e.message)}</h2>`);
+      if (win) win.webContents.send("spotify:status", { connected: false, error: e.message, errorCode: e.errorCode || null });
     } finally {
       try { authServer.close(); } catch {}
       authServer = null;
@@ -975,13 +1123,17 @@ ipcMain.handle("spotify:disconnect", () => {
   settings.accessToken = "";
   settings.refreshToken = "";
   settings.tokenExpiresAt = 0;
+  spotifyAuthError = null;
   saveSettings();
   return true;
 });
 
 ipcMain.handle("spotify:current", async () => {
   const token = await spotifyToken();
-  if (!token) return { connected: false, error: "Not connected to Spotify" };
+  if (!token) {
+    if (spotifyAuthError) return { connected: false, error: spotifyAuthError.error, errorCode: spotifyAuthError.errorCode };
+    return { connected: false, error: "Not connected to Spotify" };
+  }
 
   try {
     const response = await fetch("https://api.spotify.com/v1/me/player", {
@@ -995,8 +1147,12 @@ ipcMain.handle("spotify:current", async () => {
       return { connected: false, error: "Spotify authorization expired. Reconnect in Settings." };
     }
     if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      throw new Error(body.error?.message || `Spotify returned ${response.status}`);
+      const body = await readSpotifyBody(response);
+      const errorCode = classifySpotifyError(response.status, body, "read");
+      if (errorCode) {
+        return { connected: false, error: spotifyErrorMessage(errorCode, "read"), errorCode, status: response.status };
+      }
+      throw new Error(spotifyErrorText(body) || `Spotify returned ${response.status}`);
     }
 
     const data = await response.json();
@@ -1022,10 +1178,15 @@ ipcMain.handle("spotify:current", async () => {
   }
 });
 
-// Spotify Playback Control IPCs
+// Spotify Playback Control IPCs.
+// Resolve to true on success, or { ok: false, error, errorCode?, status? } on failure
+// (errorCode: see classifySpotifyError), so the renderer can explain Premium errors.
 async function spotifyPlayerAction(endpoint, method = "POST", bodyData = null) {
   const token = await spotifyToken();
-  if (!token) throw new Error("Spotify not connected");
+  if (!token) {
+    if (spotifyAuthError) return { ok: false, error: spotifyAuthError.error, errorCode: spotifyAuthError.errorCode };
+    return { ok: false, error: "Spotify not connected" };
+  }
 
   const opts = {
     method,
@@ -1036,22 +1197,38 @@ async function spotifyPlayerAction(endpoint, method = "POST", bodyData = null) {
   };
   if (bodyData) opts.body = JSON.stringify(bodyData);
 
-  const res = await fetch(`https://api.spotify.com/v1/me/player/${endpoint}`, opts);
-  if (res.status === 204 || res.status === 200) return true;
-  if (res.status === 403 || res.status === 404) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.error?.message || "Playback command unavailable. Active Spotify Premium player required.");
+  let res;
+  try {
+    res = await fetch(`https://api.spotify.com/v1/me/player/${endpoint}`, opts);
+  } catch (err) {
+    return { ok: false, error: `Couldn't reach Spotify (${err.message})` };
   }
-  return true;
+  if (res.ok) return true;
+
+  const body = await readSpotifyBody(res);
+  if (res.status === 403) {
+    const errorCode = classifySpotifyError(403, body, "player");
+    if (errorCode) return { ok: false, error: spotifyErrorMessage(errorCode, "player"), errorCode, status: 403 };
+  }
+  if (res.status === 401) return { ok: false, error: "Spotify authorization expired. Reconnect in Settings.", status: 401 };
+  if (res.status === 404) return { ok: false, error: "No active Spotify device. Start playing in Spotify first.", status: 404 };
+  return { ok: false, error: spotifyErrorText(body) || `Spotify returned ${res.status}`, status: res.status };
 }
+
+function toSeekPositionMs(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+}
+
+const SPOTIFY_REPEAT_STATES = ["track", "context", "off"];
 
 ipcMain.handle("spotify:play", async () => spotifyPlayerAction("play", "PUT"));
 ipcMain.handle("spotify:pause", async () => spotifyPlayerAction("pause", "PUT"));
 ipcMain.handle("spotify:next", async () => spotifyPlayerAction("next", "POST"));
 ipcMain.handle("spotify:previous", async () => spotifyPlayerAction("previous", "POST"));
-ipcMain.handle("spotify:seek", async (_e, positionMs) => spotifyPlayerAction(`seek?position_ms=${Math.round(positionMs)}`, "PUT"));
+ipcMain.handle("spotify:seek", async (_e, positionMs) => spotifyPlayerAction(`seek?position_ms=${toSeekPositionMs(positionMs)}`, "PUT"));
 ipcMain.handle("spotify:shuffle", async (_e, state) => spotifyPlayerAction(`shuffle?state=${!!state}`, "PUT"));
-ipcMain.handle("spotify:repeat", async (_e, state) => spotifyPlayerAction(`repeat?state=${state}`, "PUT")); // "track" | "context" | "off"
+ipcMain.handle("spotify:repeat", async (_e, state) => spotifyPlayerAction(`repeat?state=${SPOTIFY_REPEAT_STATES.includes(state) ? state : "off"}`, "PUT"));
 
 // ----------------------------------------------------
 // APPLE MUSIC INTEGRATION (macOS AppleScript & Universal)
@@ -1296,8 +1473,48 @@ ipcMain.handle("art:fetch", async (_e, url) => {
 ipcMain.handle("display:info", () => getDisplayInfo());
 ipcMain.handle("app:info", () => ({
   version: app.getVersion(),
-  platform: process.platform
+  platform: process.platform,
+  onBattery: onBatteryPower
 }));
+
+// ----------------------------------------------------
+// BATTERY-AWARE REFRESH RATE
+// ----------------------------------------------------
+// The renderer runs at the display's native refresh rate on power and at 60 FPS on
+// battery (frameRateMode "auto"). Power changes are pushed as "power:changed".
+
+let onBatteryPower = false;
+
+function readOnBatteryPower(monitor) {
+  try {
+    if (typeof monitor.isOnBatteryPower === "function") return !!monitor.isOnBatteryPower();
+    return !!monitor.onBatteryPower;
+  } catch {
+    return false;
+  }
+}
+
+function sendPowerState() {
+  if (win && !win.isDestroyed() && win.webContents) {
+    win.webContents.send("power:changed", { onBattery: onBatteryPower });
+  }
+}
+
+// Call after app ready (powerMonitor is not usable before). Returns the initial state.
+function setupPowerMonitor(monitor = powerMonitor, notify = sendPowerState) {
+  if (!monitor || typeof monitor.on !== "function") return onBatteryPower;
+  onBatteryPower = readOnBatteryPower(monitor);
+  const update = (next) => {
+    if (next === onBatteryPower) return;
+    onBatteryPower = next;
+    notify();
+  };
+  monitor.on("on-battery", () => update(true));
+  monitor.on("on-ac", () => update(false));
+  // The charger may have been plugged in or out while the computer slept
+  monitor.on("resume", () => update(readOnBatteryPower(monitor)));
+  return onBatteryPower;
+}
 
 // ----------------------------------------------------
 // AUTO-UPDATER CONFIGURATION (GitHub Releases)
@@ -1562,6 +1779,12 @@ app.whenReady().then(() => {
     console.warn("DisplayMediaRequestHandler not supported in this runtime:", e);
   }
 
+  try {
+    setupPowerMonitor();
+  } catch (err) {
+    console.warn("Power monitor unavailable:", err.message);
+  }
+
   createWindow();
   createTray();
   registerShortcuts();
@@ -1643,3 +1866,17 @@ app.on("activate", () => {
     win.focus();
   }
 });
+
+// Pure helpers for LUMEN's unit tests (Electron ignores the main script's exports)
+module.exports = {
+  _internals: {
+    classifySpotifyError,
+    spotifyErrorText,
+    spotifyErrorMessage,
+    sanitizeSettingsPatch,
+    sanitizeLyricOffsets,
+    loadSettings,
+    setupPowerMonitor,
+    getPowerState: () => ({ onBattery: onBatteryPower })
+  }
+};
