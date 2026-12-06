@@ -229,3 +229,18 @@ test("main.js: lyricRomanize defaults to off and only off / latin / both pass th
   assert.match(src, /if \(!LYRIC_ROMANIZE_MODES\.includes\(settings\.lyricRomanize\)\) settings\.lyricRomanize = "off";/,
     "a hand-edited settings file must fall back to off");
 });
+
+// ---------------------------------------------------------------- review regressions
+
+test("review: intezaar (any nukta form), r + vocalic r, NFC exception keys", () => {
+  for (const w of ["इंतज़ार", "इंतजार", "इन्तज़ार", "इन्तजार", ch(0x907, 0x902, 0x924, 0x95b, 0x93e, 0x930)]) {
+    assert.equal(R.romanizeWord(w), "intezaar", w);
+  }
+  assert.equal(R.toLatin("तेरा इंतज़ार है"), "Tera intezaar hai");
+  // र + ृ is "ri" (not "rri"); other consonants keep "ri"
+  assert.equal(R.romanizeWord("श्रृंगार"), "shringaar");
+  assert.equal(R.romanizeWord("कृपा"), "kripa");
+  assert.equal(R.romanizeWord("प्रकृति"), "prakriti");
+  // A precomposed nukta letter (U+0958 qa) still finds its exception
+  assert.equal(R.romanizeWord(ch(0x907, 0x936, 0x94d, 0x958)), "ishq");
+});

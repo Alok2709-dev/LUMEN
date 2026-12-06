@@ -94,8 +94,15 @@
     "और": "aur", "ज्ञान": "gyaan", "कृष्ण": "krishna", "धर्म": "dharam",
     "करम": "karam", "शुक्रिया": "shukriya", "इश्क़": "ishq", "इश्क": "ishq",
     "हम": "hum", "हमसफ़र": "humsafar", "हमसफर": "humsafar", "मैंने": "maine",
-    "जीवन": "jeevan", "बेहतर": "behtar", "सिंह": "singh"
+    "जीवन": "jeevan", "बेहतर": "behtar", "सिंह": "singh",
+    // intezaar, the way the word is typed (the rules give "intazaar")
+    "इंतज़ार": "intezaar", "इंतजार": "intezaar", "इन्तज़ार": "intezaar", "इन्तजार": "intezaar"
   };
+  // Keys are looked up after NFC (which splits ज़ / फ़ / क़ … into letter + nukta)
+  for (const key of Object.keys(EXCEPTIONS)) {
+    const nfc = key.normalize("NFC");
+    if (nfc !== key && !Object.prototype.hasOwnProperty.call(EXCEPTIONS, nfc)) EXCEPTIONS[nfc] = EXCEPTIONS[key];
+  }
 
   // Urdu words that lyric sites often write without their nukta: restored before
   // spelling (जिंदगी -> zindagi, सफर -> safar, not "jindagi" / "saphar").
@@ -289,6 +296,10 @@
       case "e":
         vowel = afterVowel ? "ye" : "e"; // aaye, gaye, liye, jaayein
         if (u.nasal) vowel += isLast ? "i" : ""; // baatein, mein; karenge
+        break;
+      case "ri":
+        // र + ृ is "ri", not "rri" (shringaar)
+        vowel = u.t === "C" && u.base === "र" ? "i" : "ri";
         break;
       default:
         vowel = key || "";
