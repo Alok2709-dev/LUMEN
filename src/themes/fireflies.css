@@ -1,0 +1,297 @@
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT@0,9..144,300..500,100;1,9..144,300..500,100&display=swap");
+
+/* ==========================================================================
+   LUMEN 4.1 — Firefly Meadow lyric typography
+   LUMEN by Alok Shukla
+   --------------------------------------------------------------------------
+   Warm storybook lettering (Fraunces, soft italic) for the Firefly Meadow
+   theme (src/themes/fireflies.js draws the meadow behind it). Unsung words
+   are a dim warm grey; sung words glow like lantern light; the word being
+   sung now gets a brighter glow, a small lift and a breathing lantern halo.
+   Words "blink on" like fireflies when a new line appears.
+
+   Every selector is scoped to .cinematic-lyrics-engine.style-fireflies (or
+   the picker card's .style-preview.preview-fireflies), so nothing leaks into
+   the other lyric styles. Only opacity / transform are animated; text
+   shadows are static per state.
+   ========================================================================== */
+
+.cinematic-lyrics-engine.style-fireflies {
+  /* Fraunces first, then storybook serifs, then Devanagari system faces
+     (Hindi lyrics), then the generic family: still lovely when offline. */
+  --ff-font: "Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia,
+    "Noto Serif Devanagari", "ITF Devanagari", "Devanagari MT", "Nirmala UI", "Kohinoor Devanagari",
+    "Mangal", "Noto Sans Devanagari", serif;
+  --ff-lantern: 255, 196, 107;
+  --ff-firefly: 232, 255, 138;
+  --ff-ink: 7, 10, 9;
+}
+
+/* ---------- Current line ---------- */
+
+.cinematic-lyrics-engine.style-fireflies .lyric-current {
+  display: block;
+  font-family: var(--ff-font);
+  font-style: italic;
+  font-weight: 380;
+  font-optical-sizing: auto;
+  font-synthesis-style: none; /* Devanagari fallbacks stay upright instead of a fake slant */
+  font-size: calc(var(--lyric-size) * 1.06);
+  line-height: 1.26;
+  letter-spacing: 0.004em;
+  color: rgba(214, 206, 190, 0.46);
+  text-shadow: none;
+  text-wrap: balance;
+  padding: 0.06em 0.3em 0.12em;
+}
+
+/* Words light up one by one (see .line-enter below instead of the shared rise) */
+.cinematic-lyrics-engine.style-fireflies .lyric-current.line-enter {
+  animation: none;
+}
+
+.cinematic-lyrics-engine.style-fireflies .fireflies-word {
+  display: inline-block;
+  position: relative;
+  isolation: isolate; /* keeps the lantern halo (z-index: -1) right behind its own word */
+  margin: 0 0.05em;
+  color: rgba(214, 206, 190, 0.46); /* unsung: dim warm grey */
+  text-shadow: 0 1px 2px rgba(var(--ff-ink), 0.35);
+  transition:
+    color 0.6s ease,
+    text-shadow 0.7s ease,
+    translate 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: fireflies-blink-on 1.15s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+/* Sung so far: warm lantern light */
+.cinematic-lyrics-engine.style-fireflies .fireflies-word.active {
+  color: #fff1d2;
+  text-shadow:
+    0 0 1px rgba(255, 240, 210, 0.55),
+    0 0 10px rgba(var(--ff-lantern), 0.5),
+    0 0 26px rgba(var(--ff-lantern), 0.26),
+    0 0 50px rgba(var(--primary-rgb), 0.16);
+}
+
+/* Being sung now: brighter, lifted, with a breathing lantern halo */
+.cinematic-lyrics-engine.style-fireflies .fireflies-word.current {
+  color: #fffaee;
+  translate: 0 -0.06em;
+  text-shadow:
+    0 0 1px rgba(255, 248, 228, 0.8),
+    0 0 9px rgba(255, 226, 160, 0.7),
+    0 0 24px rgba(var(--ff-lantern), 0.45),
+    0 0 52px rgba(var(--primary-rgb), 0.24);
+}
+
+.cinematic-lyrics-engine.style-fireflies .fireflies-word.current::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  width: calc(100% + 1.4em);
+  height: 1.9em;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side,
+    rgba(var(--ff-lantern), 0.24) 0%,
+    rgba(var(--ff-lantern), 0.1) 48%,
+    rgba(var(--primary-rgb), 0.04) 72%,
+    transparent 100%);
+  z-index: -1;
+  pointer-events: none;
+  animation:
+    fireflies-halo-in 0.7s ease both,
+    fireflies-halo-breathe 3.4s ease-in-out 0.7s infinite;
+}
+
+/* One-word lines look intentional: bigger, airier, a wider lantern */
+.cinematic-lyrics-engine.style-fireflies .fireflies-word:only-child {
+  font-size: 1.3em;
+  letter-spacing: 0.03em;
+  margin: 0 0.2em;
+}
+
+.cinematic-lyrics-engine.style-fireflies .fireflies-word:only-child::before {
+  width: calc(100% + 2.4em);
+  height: 2.2em;
+}
+
+/* ---------- Previous / next lines (tap-to-seek keeps working) ---------- */
+
+.cinematic-lyrics-engine.style-fireflies .lyric-prev,
+.cinematic-lyrics-engine.style-fireflies .lyric-next {
+  font-family: var(--ff-font);
+  font-style: italic;
+  font-weight: 340;
+  font-synthesis-style: none;
+  letter-spacing: 0.01em;
+  color: rgba(206, 214, 192, 0.34);
+}
+
+.cinematic-lyrics-engine.style-fireflies .lyric-prev {
+  font-size: calc(var(--lyric-size) * 0.46);
+}
+
+.cinematic-lyrics-engine.style-fireflies .lyric-next {
+  font-size: calc(var(--lyric-size) * 0.44);
+}
+
+body.lyrics-seekable .cinematic-lyrics-engine.style-fireflies .lyric-line.seekable:hover {
+  color: rgba(255, 236, 200, 0.78);
+}
+
+/* ---------- Ambient Lock & Everywhere ---------- */
+
+/* Full-screen immersion size (the shared rule is less specific than ours) */
+body.mode-ambient-lock .cinematic-lyrics-engine.style-fireflies .lyric-current,
+body.mode-everywhere .cinematic-lyrics-engine.style-fireflies .lyric-current {
+  font-size: calc(var(--lyric-size) * 1.3);
+}
+
+/* Everywhere floats over any app or wallpaper: brighter letters on a soft
+   dark ink halo, so lines stay readable over white documents too. */
+body.mode-everywhere .cinematic-lyrics-engine.style-fireflies .fireflies-word {
+  color: rgba(238, 230, 214, 0.9);
+  text-shadow:
+    0 0 1px rgba(var(--ff-ink), 0.95),
+    0 1px 2px rgba(var(--ff-ink), 0.85),
+    0 0 7px rgba(var(--ff-ink), 0.5),
+    0 0 18px rgba(var(--ff-ink), 0.16);
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-fireflies .fireflies-word.active {
+  color: #fff3d8;
+  text-shadow:
+    0 0 1px rgba(var(--ff-ink), 0.95),
+    0 1px 2px rgba(var(--ff-ink), 0.9),
+    0 0 7px rgba(var(--ff-ink), 0.55),
+    0 0 20px rgba(var(--ff-ink), 0.2),
+    0 0 30px rgba(var(--ff-lantern), 0.3);
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-fireflies .fireflies-word.current {
+  color: #fffbf0;
+  text-shadow:
+    0 0 1px rgba(var(--ff-ink), 1),
+    0 1px 2px rgba(var(--ff-ink), 0.9),
+    0 0 7px rgba(var(--ff-ink), 0.6),
+    0 0 20px rgba(var(--ff-ink), 0.2),
+    0 0 28px rgba(var(--ff-lantern), 0.5);
+}
+
+/* No lantern halo over other apps: on a white page it would read as a grey smudge */
+body.mode-everywhere .cinematic-lyrics-engine.style-fireflies .fireflies-word.current::before {
+  display: none;
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-fireflies .lyric-prev,
+body.mode-everywhere .cinematic-lyrics-engine.style-fireflies .lyric-next {
+  color: rgba(236, 232, 218, 0.78);
+  text-shadow:
+    0 0 1px rgba(var(--ff-ink), 0.9),
+    0 1px 2px rgba(var(--ff-ink), 0.8),
+    0 0 8px rgba(var(--ff-ink), 0.4);
+}
+
+/* ---------- Animations (opacity / transform only) ---------- */
+
+/* A firefly lighting up: glow in, a soft flicker, then steady */
+@keyframes fireflies-blink-on {
+  0% { opacity: 0; transform: translate3d(0, 0.2em, 0) scale(0.97); }
+  48% { opacity: 1; }
+  64% { opacity: 0.6; }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes fireflies-halo-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fireflies-halo-breathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.72; transform: scale(1.07); }
+}
+
+/* LUMEN adaptive quality: keep the look, drop the endless halo breathing */
+body.reduced-effects .cinematic-lyrics-engine.style-fireflies .fireflies-word.current::before {
+  animation: fireflies-halo-in 0.7s ease both;
+}
+
+/* ---------- Style picker card preview ---------- */
+
+.style-choice-btn .style-preview.preview-fireflies {
+  background:
+    radial-gradient(circle at 86% 34%, rgba(232, 255, 138, 0.55) 0 0.8px, transparent 2.4px),
+    radial-gradient(circle at 9% 30%, rgba(232, 255, 138, 0.5) 0 0.8px, transparent 2.4px),
+    radial-gradient(120% 140% at 50% 120%, rgba(36, 92, 84, 0.55) 0%, rgba(14, 40, 44, 0.3) 45%, transparent 75%),
+    linear-gradient(180deg, #070d12 0%, #0a171b 55%, #0f2526 100%);
+}
+
+/* Fireflies: a small group that drifts and blinks */
+.style-choice-btn .style-preview.preview-fireflies::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 22% 46%, rgba(255, 255, 236, 1) 0 1px, rgba(232, 255, 138, 0.55) 2px, rgba(232, 255, 138, 0.12) 5px, transparent 8px),
+    radial-gradient(circle at 41% 28%, rgba(255, 252, 230, 0.95) 0 0.9px, rgba(255, 196, 107, 0.5) 2px, rgba(255, 196, 107, 0.1) 5px, transparent 7px),
+    radial-gradient(circle at 63% 52%, rgba(255, 255, 236, 1) 0 1.1px, rgba(232, 255, 138, 0.6) 2.2px, rgba(232, 255, 138, 0.14) 6px, transparent 9px),
+    radial-gradient(circle at 76% 22%, rgba(255, 255, 236, 0.9) 0 0.8px, rgba(232, 255, 138, 0.45) 1.8px, transparent 5px),
+    radial-gradient(circle at 54% 70%, rgba(255, 252, 230, 0.85) 0 0.8px, rgba(255, 196, 107, 0.4) 1.8px, transparent 5px);
+  animation: fireflies-preview-glow 4.6s ease-in-out infinite;
+}
+
+/* Meadow grass and three flower heads, swaying from the ground */
+.style-choice-btn .style-preview.preview-fireflies::after {
+  content: "";
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  bottom: 0;
+  height: 20px;
+  transform-origin: 50% 100%;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 20'%3E%3Cpath fill='%23102a2c' d='M2.3 20Q3.1 15.8 4.6 12.3Q4 15.8 3.9 20ZM5.7 20Q6.4 15.6 7.6 12Q7.1 15.6 7 20ZM10 20Q11.2 13.9 13.6 9Q12.1 13.9 11.6 20ZM14.2 20Q14.2 13.5 13.8 8.2Q15.2 13.5 15.9 20ZM17.3 20Q18.1 15.8 19.8 12.3Q19.2 15.8 19.1 20ZM20.8 20Q21.5 14.1 22.8 9.3Q22.6 14.1 22.7 20ZM24.1 20Q24.2 16.8 24.1 14.1Q25 16.8 25.5 20ZM28 20Q27.9 16.6 27.5 13.9Q28.7 16.6 29.4 20ZM31.5 20Q31.3 13.6 30.8 8.4Q32.2 13.6 32.9 20ZM33.2 20Q33 14.4 32.1 9.9Q34.1 14.4 35 20ZM36.6 20Q36.3 14.3 35.4 9.7Q37.5 14.3 38.5 20ZM40.1 20Q41.1 13.7 43.2 8.6Q42.1 13.7 41.8 20ZM43.3 20Q43.7 15.9 44.3 12.6Q44.5 15.9 44.7 20ZM47.2 20Q47.9 15.8 49.4 12.3Q48.6 15.8 48.4 20ZM50.2 20Q49.7 13.7 48.3 8.6Q50.5 13.7 51.5 20ZM52.5 20Q53.2 14.2 54.7 9.4Q54.1 14.2 54 20ZM55.5 20Q56.3 16.7 57.8 14.1Q57.2 16.7 57 20ZM59.9 20Q59.5 14.1 58.3 9.3Q60.4 14.1 61.4 20ZM63.3 20Q63.3 16.4 63.2 13.4Q64.3 16.4 64.9 20ZM67.4 20Q68.3 13.7 70 8.5Q69.1 13.7 68.8 20ZM69.8 20Q69.8 14.1 69.3 9.4Q70.9 14.1 71.8 20ZM74.1 20Q73.7 13.6 72.4 8.3Q74.7 13.6 75.8 20ZM77.5 20Q78.1 14.3 79.1 9.7Q79.1 14.3 79.2 20ZM81.7 20Q82.8 14 85 9.1Q84 14 83.7 20ZM85.1 20Q85.2 15.4 85 11.6Q86 15.4 86.5 20ZM89.6 20Q89.3 15.2 88.4 11.3Q90.1 15.2 90.9 20ZM92.3 20Q92.4 15.8 92.4 12.5Q93.3 15.8 93.9 20ZM96.1 20Q97 15.6 98.6 12.1Q98.1 15.6 98.1 20ZM99.9 20Q99.5 14.6 98.5 10.2Q100.3 14.6 101.2 20ZM104.1 20Q104.9 17.1 106.3 14.7Q105.9 17.1 105.8 20ZM108.2 20Q108.6 15.6 109.4 11.9Q109.4 15.6 109.4 20ZM110.8 20Q111.3 17.2 112 15Q112.3 17.2 112.5 20ZM113 20Q113.1 15.7 113.1 12.2Q114.1 15.7 114.6 20ZM116.3 20Q117.4 13.5 119.5 8.2Q118.5 13.5 118.2 20ZM120.2 20Q121.1 15.5 122.9 11.7Q122.3 15.5 122.1 20ZM123.2 20Q124.2 14.5 126.2 10.1Q125.3 14.5 125.1 20ZM125.6 20Q126.6 13.5 128.5 8.3Q127.5 13.5 127.1 20ZM128.4 20Q128.2 15.1 127.8 11.2Q129 15.1 129.6 20ZM130.4 20Q130.1 15 129.2 10.8Q131.1 15 132.1 20ZM133.9 20Q134.4 13.6 135.1 8.4Q135.3 13.6 135.5 20ZM137.5 20Q138 14.4 138.9 9.9Q138.8 14.4 138.9 20ZM141.8 20Q142.4 16.3 143.4 13.2Q143.3 16.3 143.4 20ZM144.6 20Q145.4 16.5 147 13.7Q146.5 16.5 146.4 20ZM148.4 20Q149 13.8 150.2 8.7Q150.1 13.8 150.2 20ZM150.9 20Q150.7 14.2 150.1 9.4Q151.5 14.2 152.3 20ZM154.1 20Q154.3 16.9 154.5 14.4Q155.3 16.9 155.8 20ZM158.3 20Q158.6 13.5 159.1 8.1Q159.8 13.5 160.3 20Z'/%3E%3Cpath fill='%23040c0e' d='M1.9 20Q1.8 14.2 1.1 9.4Q2.8 14.2 3.6 20ZM7.1 20Q7.5 15.5 7.9 11.8Q8.5 15.5 8.8 20ZM11.4 20Q11.8 16.5 12.3 13.7Q13.1 16.5 13.7 20ZM16.2 20Q17.2 12.5 19.2 6.3Q18.4 12.5 18.3 20ZM19.1 20Q18.9 14.7 18.1 10.4Q19.9 14.7 20.8 20ZM22 20Q22.9 12.9 24.6 7.1Q23.9 12.9 23.7 20ZM27.5 20Q28.5 16.6 30.4 13.9Q30 16.6 30 20ZM32.2 20Q33.4 13.2 36 7.7Q34.4 13.2 33.8 20ZM35.6 20Q35.9 14.2 36.4 9.5Q37 14.2 37.3 20ZM38.4 20Q38.1 12.4 36.9 6.1Q39 12.4 40.1 20ZM42.4 20Q43.3 12.2 45.2 5.7Q44.8 12.2 44.8 20ZM46 20Q46.9 14.1 48.7 9.3Q48 14.1 47.8 20ZM50.7 20Q51.2 15.8 52 12.4Q52.7 15.8 53.2 20ZM55.4 20Q55.9 12.8 56.7 7Q57.3 12.8 57.7 20ZM61.1 20Q62.3 11.8 64.7 5.2Q63.7 11.8 63.4 20ZM65.1 20Q65.6 14.8 66.3 10.6Q66.7 14.8 67 20ZM67.9 20Q67.9 15.1 67.4 11.1Q69.3 15.1 70.3 20ZM74.1 20Q73.7 12.5 72.5 6.4Q74.8 12.5 75.9 20ZM79.8 20Q80.3 12.9 81.1 7.2Q81.7 12.9 82.1 20ZM85 20Q85 15.6 84.8 11.9Q86.6 15.6 87.5 20ZM90.9 20Q91.1 11.7 91.1 4.9Q92.6 11.7 93.5 20ZM94.1 20Q94 12 93.3 5.5Q95.4 12 96.5 20ZM100 20Q100.9 16.3 102.6 13.4Q102.3 16.3 102.3 20ZM104 20Q104 13.5 103.8 8.2Q105.3 13.5 106.1 20ZM107.8 20Q108.8 11.5 110.8 4.6Q109.9 11.5 109.7 20ZM110.7 20Q111 11.4 111.3 4.3Q112.2 11.4 112.7 20ZM116.9 20Q117.5 11.2 118.5 4Q118.7 11.2 118.8 20ZM121.4 20Q121 12 119.7 5.4Q122.5 12 123.9 20ZM127.2 20Q128.2 16 130.3 12.8Q129.6 16 129.5 20ZM132.5 20Q133.1 16.6 134.1 13.8Q134.1 16.6 134.2 20ZM137.6 20Q139 12.6 141.9 6.5Q140.3 12.6 139.8 20ZM141.1 20Q142.2 11.8 144.4 5.1Q143.1 11.8 142.7 20ZM145.2 20Q144.9 13.4 143.8 8.1Q146 13.4 147 20ZM149.3 20Q149.9 15.2 150.9 11.3Q151.3 15.2 151.6 20ZM153.7 20Q153.6 16.2 153.1 13Q154.8 16.2 155.6 20Z'/%3E%3Cpath fill='none' stroke='%23040c0e' stroke-width='0.9' d='M38 20Q39 12.2 38 6.2M104 20Q105 11.2 104 5.2M139 20Q140 13.2 139 7.2'/%3E%3Cg fill='%23211a2c'%3E%3Ccircle cx='38' cy='4.2' r='2.1'/%3E%3Ccircle cx='104' cy='3.2' r='1.7'/%3E%3Ccircle cx='139' cy='5.2' r='2.2'/%3E%3C/g%3E%3C/svg%3E") left bottom / 160px 20px repeat-x;
+  animation: fireflies-preview-sway 5.2s ease-in-out infinite;
+}
+
+@keyframes fireflies-preview-glow {
+  0%, 100% { opacity: 0.35; transform: translate3d(0, 1px, 0); }
+  30% { opacity: 1; }
+  55% { opacity: 0.85; transform: translate3d(3px, -2px, 0); }
+  80% { opacity: 0.5; }
+}
+
+@keyframes fireflies-preview-sway {
+  0%, 100% { transform: skewX(-4deg); }
+  50% { transform: skewX(3deg); }
+}
+
+/* ---------- Reduced motion: gentle fades only ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .cinematic-lyrics-engine.style-fireflies .fireflies-word {
+    animation: fireflies-halo-in 0.9s ease both;
+    transition: color 0.6s ease, text-shadow 0.7s ease;
+  }
+
+  .cinematic-lyrics-engine.style-fireflies .fireflies-word.current {
+    translate: none;
+  }
+
+  .cinematic-lyrics-engine.style-fireflies .fireflies-word.current::before {
+    animation: fireflies-halo-in 0.9s ease both;
+  }
+
+  .style-choice-btn .style-preview.preview-fireflies::before,
+  .style-choice-btn .style-preview.preview-fireflies::after {
+    animation: none;
+  }
+
+  .style-choice-btn .style-preview.preview-fireflies::before {
+    opacity: 0.85;
+  }
+}
