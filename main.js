@@ -11,7 +11,9 @@ const {
   screen,
   session,
   desktopCapturer,
-  net
+  net,
+  powerMonitor,
+  systemPreferences
 } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const path = require("path");
@@ -19,6 +21,12 @@ const fs = require("fs");
 const http = require("http");
 const https = require("https");
 const crypto = require("crypto");
+const { createWinTaskbar, parseModeArg } = require("./win-taskbar");
+
+// One LUMEN at a time. Starting it again (Start menu, a jump list entry, a second
+// double-click) hands the command line to the running copy instead.
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) app.quit();
 
 let win = null;
 let tray = null;
@@ -27,7 +35,7 @@ let desktopBounds = { width: 1180, height: 740, x: undefined, y: undefined };
 
 const STORE = path.join(app.getPath("userData"), "lumen-settings.json");
 
-// Display modes supported by LUMEN 4.0 ("pill" = Dynamic Pill around the notch / top-center)
+// Display modes supported by LUMEN 4.x ("pill" = Dynamic Pill around the notch / top-center)
 const VALID_MODES = ["desktop", "everywhere", "ambient-lock", "pill"];
 
 // Fixed window size for the Dynamic Pill (the pill itself grows inside this transparent area on hover)
@@ -55,10 +63,11 @@ let settings = {
   lyricFont: "syne", // "syne" | "manrope" | "serif"
   wordHighlight: true,
   estimatedWords: true,
-  lyricOffset: 0, // seconds, LRC convention: positive = lyrics appear earlier
+  lyricOffset: 0, // seconds, LRC convention: positive = lyrics appear earlier (base for every song)
+  lyricOffsets: {}, // per-song corrections on top of lyricOffset: { "artist|title": seconds }, LRU order
   chameleon: false, // Auto-Match Album Art colors
   vinylSpin: false, // Spinning vinyl artwork
-  frameRateMode: "auto", // "auto" (native 120/144/240Hz) | "battery" (60 FPS cap)
+  frameRateMode: "auto", // "auto" (native on power, 60 FPS on battery) | "max" (always native) | "battery" (always 60)
   clickThrough: false,
   launchAtLogin: false,
   minimizeToTray: true,
@@ -79,8 +88,106 @@ let settings = {
 // No Chromium GPU switches are forced: GPU rasterization is already on by default
 // on supported Windows and macOS GPUs, and forcing it would also turn it on for GPUs
 // Chromium blocks for rendering glitches (VMs, older drivers). requestAnimationFrame
-// follows the display's native refresh rate; "battery" mode is a 60 FPS cap applied
-// by the renderer at once.
+// follows the display's native refresh rate; the renderer caps it at 60 FPS in
+// "battery" mode, and in "auto" mode while the computer runs on battery (see
+// setupPowerMonitor below).
+
+// ----------------------------------------------------
+// SETTINGS VALIDATION (pure helpers: no Electron APIs, unit-tested)
+// ----------------------------------------------------
+
+const SETTINGS_ALLOWED = [
+  "spotifyClientId",
+  "primaryColor",
+  "secondaryColor",
+  "gradientStyle",
+  "glow",
+  "borderThickness",
+  "ambientBlur",
+  "cornerRadius",
+  "notchStyle",
+  "audioReactive",
+  "bassSensitivity",
+  "beatSensitivity",
+  "smoothing",
+  "lyricSize",
+  "lyricStyle",
+  "lyricFont",
+  "wordHighlight",
+  "estimatedWords",
+  "clickThrough",
+  "launchAtLogin",
+  "minimizeToTray",
+  "screensaverTimeout",
+  "displayId"
+];
+
+const FRAME_RATE_MODES = ["auto", "max", "battery"];
+// Built-in lyric styles plus the LUMEN 4.1 lyric themes in src/themes/
+const LYRIC_STYLES = [
+  "reel-3d", "cinematic", "minimal", "constellation",
+  "sakura", "aurora", "fireflies", "bubbles", "rain"
+];
+const LYRIC_OFFSET_LIMIT = 10; // seconds, either direction
+const LYRIC_OFFSETS_MAX_ENTRIES = 300;
+const LYRIC_OFFSET_KEY_MAX = 200;
+
+function clampLyricOffset(n) {
+  return Math.max(-LYRIC_OFFSET_LIMIT, Math.min(LYRIC_OFFSET_LIMIT, Math.round(n * 10) / 10));
+}
+
+// Per-song lyric corrections: { "artist|title": seconds }. Anything that is not a plain
+// object is rejected (undefined); entries with a bad key or a non-finite number are
+// dropped; values are rounded to 0.1s and clamped; zero means "no correction" and is
+// dropped. Insertion order is least -> most recently used, so the newest 300 are kept.
+function sanitizeLyricOffsets(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return undefined;
+  const entries = [];
+  for (const key of Object.keys(value)) {
+    if (!key || key.length > LYRIC_OFFSET_KEY_MAX || key === "__proto__") continue;
+    const n = value[key];
+    if (typeof n !== "number" || !Number.isFinite(n)) continue;
+    const seconds = clampLyricOffset(n);
+    if (seconds === 0) continue;
+    entries.push([key, seconds]);
+  }
+  const out = {};
+  for (const [key, seconds] of entries.slice(-LYRIC_OFFSETS_MAX_ENTRIES)) out[key] = seconds;
+  return out;
+}
+
+// Settings with a validator: undefined = rejected (the stored value is kept)
+const SETTINGS_VALIDATORS = {
+  lyricStyle: (v) => (LYRIC_STYLES.includes(v) ? v : undefined),
+  musicService: (v) => (["spotify", "apple-music", "universal"].includes(v) ? v : undefined),
+  frameRateMode: (v) => (FRAME_RATE_MODES.includes(v) ? v : undefined),
+  chameleon: (v) => !!v,
+  vinylSpin: (v) => !!v,
+  lyricOffset: (v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return undefined;
+    return clampLyricOffset(n);
+  },
+  lyricOffsets: sanitizeLyricOffsets
+};
+
+// The accepted part of a settings:save patch (allowed keys as-is, validated keys cleaned)
+function sanitizeSettingsPatch(patch) {
+  const clean = {};
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return clean;
+  const has = (key) => Object.prototype.hasOwnProperty.call(patch, key);
+  for (const key of SETTINGS_ALLOWED) {
+    if (has(key) && !(key in SETTINGS_VALIDATORS)) clean[key] = patch[key];
+  }
+  for (const [key, validate] of Object.entries(SETTINGS_VALIDATORS)) {
+    if (!has(key)) continue;
+    const value = validate(patch[key]);
+    if (value !== undefined) clean[key] = value;
+  }
+  return clean;
+}
 
 function loadSettings() {
   try {
@@ -98,6 +205,10 @@ function loadSettings() {
       }
       delete settings.encryptedTokens;
     }
+
+    // A hand-edited or older settings file must not break the lyric engine or the frame loop
+    settings.lyricOffsets = sanitizeLyricOffsets(settings.lyricOffsets) || {};
+    if (!FRAME_RATE_MODES.includes(settings.frameRateMode)) settings.frameRateMode = "auto";
 
     // Safety: Always start in clickable, interactive Desktop window mode on launch
     settings.mode = "desktop";
@@ -168,6 +279,7 @@ function createWindow() {
     height: desktopBounds.height,
     minWidth: 800,
     minHeight: 560,
+    ...(process.platform === "darwin" ? {} : { icon: path.join(__dirname, "src", "assets", "icon-256.png") }),
     frame: false,
     transparent: true,
     backgroundColor: "#00000000",
@@ -194,6 +306,7 @@ function createWindow() {
   win.once("ready-to-show", () => {
     applyModeToWindow(settings.mode);
     win.show();
+    winTaskbar.attach(win);
   });
 
   win.on("resize", () => {
@@ -239,17 +352,21 @@ function applyModeToWindow(mode) {
     win.setIgnoreMouseEvents(false);
   } else if (mode === "pill") {
     // Dynamic Pill: small transparent window docked at the top-center.
-    // macOS: flush with the very top so the pill wraps around the notch / menu bar.
+    // macOS: flush with the very top so the pill wraps around the notch / menu bar,
+    // centred on the measured notch (mac-notch.js) when there is one.
     // Windows: top of the work area so a top-docked taskbar is never covered.
     const top = process.platform === "darwin" ? bounds.y : targetDisplay.workArea.y;
+    const info = getDisplayInfo(targetDisplay);
+    const pillX = pillWindowX(targetDisplay, info);
     win.setMinimumSize(1, 1);
     win.setResizable(false);
     win.setBounds({
-      x: Math.round(bounds.x + (bounds.width - PILL_WINDOW.width) / 2),
+      x: pillX,
       y: Math.round(top),
       width: PILL_WINDOW.width,
       height: PILL_WINDOW.height
     });
+    pillDockKey = pillDockSignature(targetDisplay, info, pillX);
     win.setAlwaysOnTop(true, "screen-saver");
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     // Click-through everywhere except the pill itself (renderer toggles on hover)
@@ -321,6 +438,100 @@ function syncTrayMode(mode) {
   }
 }
 
+// Windows taskbar: ⏮ ⏯ ⏭ under the thumbnail preview, and a jump list of modes
+const winTaskbar = createWinTaskbar({
+  app,
+  nativeImage,
+  assetsDir: path.join(__dirname, "src", "assets"),
+  send: (channel) => {
+    if (win && !win.isDestroyed()) win.webContents.send(channel);
+  }
+});
+
+// ----------------------------------------------------
+// CI SMOKE MODE (scripts/ci-win-smoke.js). LUMEN_SMOKE_REPORT=<file> makes LUMEN
+// report what it could set up on this machine, then quit. Never set in normal use.
+// ----------------------------------------------------
+const SMOKE_REPORT = process.env.LUMEN_SMOKE_REPORT || "";
+const smoke = { secondInstances: [] };
+
+function writeSmokeReport(extra) {
+  if (!SMOKE_REPORT) return;
+  Object.assign(smoke, extra);
+  try {
+    fs.writeFileSync(SMOKE_REPORT, JSON.stringify(smoke, null, 2));
+  } catch (err) {
+    console.warn("Smoke report notice:", err.message);
+  }
+}
+
+// A 30-second quiet tone with Media Session metadata, so SMTC has a session to read
+const SMOKE_TONE_PAGE = `<!doctype html><meta charset="utf-8"><title>idle</title><script>
+(async () => {
+  const rate = 8000, n = rate * 30, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(Math.sin(i / rate * 2 * Math.PI * 440) * 600), true);
+  const audio = new Audio(URL.createObjectURL(new Blob([buf], { type: "audio/wav" })));
+  audio.loop = true;
+  navigator.mediaSession.metadata = new MediaMetadata({ title: "LUMEN Smoke", artist: "CI", album: "Smoke Test" });
+  try { await audio.play(); document.title = "playing"; } catch (e) { document.title = "error: " + e.message; }
+})();
+</script>`;
+
+async function runSmoke() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const hold = Math.max(5000, Math.min(120000, Number(process.env.LUMEN_SMOKE_HOLD_MS) || 20000));
+  await new Promise((resolve) => {
+    if (!win || win.isVisible()) resolve();
+    else win.once("show", resolve);
+  });
+  await wait(1000);
+  writeSmokeReport({
+    ready: true,
+    version: app.getVersion(),
+    platform: process.platform,
+    thumbar: win ? winTaskbar.attach(win) : false,
+    jumpList: winTaskbar.installJumpList(),
+    trayIcon: trayIconInfo
+  });
+
+  let tone = null;
+  try {
+    tone = new BrowserWindow({
+      show: false,
+      webPreferences: { autoplayPolicy: "no-user-gesture-required", contextIsolation: true, nodeIntegration: false, sandbox: true }
+    });
+    await tone.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(SMOKE_TONE_PAGE));
+  } catch (err) {
+    smoke.toneError = err.message;
+  }
+
+  const media = [];
+  const end = Date.now() + hold;
+  while (Date.now() < end) {
+    await wait(1500);
+    if (tone && !tone.isDestroyed()) smoke.tonePlaying = tone.webContents.getTitle();
+    const bridge = getMediaBridge();
+    let entry = { connected: false, error: mediaBridgeLoadError || "no bridge" };
+    if (bridge) {
+      try {
+        const r = await bridge.getCurrent();
+        entry = { connected: !!r.connected, playing: !!r.playing, track: r.track || "", artist: r.artist || "", device: r.device || "", error: r.error || "" };
+      } catch (err) {
+        entry = { connected: false, error: err.message };
+      }
+    }
+    if (media.length < 40) media.push(entry);
+    writeSmokeReport({ media, modeAfter: settings.mode });
+  }
+  if (tone && !tone.isDestroyed()) tone.destroy();
+  writeSmokeReport({ done: true, modeAfter: settings.mode, media });
+  app.quit();
+}
+
 // Picking an overlay mode from the tray also brings a hidden (minimized-to-tray) window back
 function setModeFromTray(mode) {
   const applied = setMode(mode);
@@ -330,19 +541,140 @@ function setModeFromTray(mode) {
   }
 }
 
+// ----------------------------------------------------
+// MACBOOK NOTCH (Dynamic Pill)
+// ----------------------------------------------------
+// mac-notch.js reads the real notch size of every screen from AppKit (macOS 12+).
+// Measured once at startup and again after display changes; until then (and on
+// older macOS / when AppKit cannot be read) the menu bar heuristic below is used.
+
+let macNotch = null;
+let macNotchLoaded = false;
+let notchScreens = null; // last successful NSScreen measurement (array) or null
+let notchMeasureJob = null; // in-flight measurement promise
+let notchMeasureSeq = 0;
+let pillDockKey = ""; // what the pill window was last docked with (see redockPillIfChanged)
+
+function getMacNotch() {
+  if (process.platform !== "darwin") return null;
+  if (!macNotchLoaded) {
+    macNotchLoaded = true;
+    try {
+      macNotch = require("./mac-notch");
+    } catch (err) {
+      console.warn("Notch measurement unavailable:", err.message);
+      macNotch = null;
+    }
+  }
+  return macNotch;
+}
+
+// Starts (or joins) a measurement. fresh = forget the cached numbers first.
+// Resolves when done; never rejects.
+function measureNotch(fresh) {
+  const mod = getMacNotch();
+  if (!mod) return Promise.resolve(null);
+  if (fresh) mod.invalidate();
+  else if (notchMeasureJob) return notchMeasureJob;
+  const seq = ++notchMeasureSeq;
+  const job = mod.measureScreens()
+    .catch(() => null)
+    .then((screens) => {
+      // Only the newest measurement counts (an older one may predate a display change).
+      // A failed re-measurement keeps the previous numbers; matchDisplay() only
+      // uses them for a display with the same id and size.
+      if (seq === notchMeasureSeq) {
+        if (Array.isArray(screens) && screens.length) notchScreens = screens;
+        notchMeasureJob = null;
+      }
+      return screens;
+    });
+  notchMeasureJob = job;
+  return job;
+}
+
+// Left edge of the 480px pill window: centred on the measured notch, else on the display
+function pillWindowX(display, info) {
+  const bounds = display.bounds;
+  const centre = info.measured && info.hasNotch && Number.isFinite(info.notchX)
+    ? bounds.x + info.notchX + info.notchWidth / 2
+    : bounds.x + bounds.width / 2;
+  const maxX = bounds.x + Math.max(0, bounds.width - PILL_WINDOW.width);
+  return Math.min(maxX, Math.max(bounds.x, Math.round(centre - PILL_WINDOW.width / 2)));
+}
+
+function pillDockSignature(display, info, x) {
+  return JSON.stringify([display.id, x, info.hasNotch, info.notchWidth, info.notchHeight, info.notchX, info.measured]);
+}
+
+// After a (re-)measurement: move the pill window and tell the renderer only if
+// the measured notch changes where / how the pill is docked.
+function redockPillIfChanged() {
+  // Not docked yet: the first applyModeToWindow (ready-to-show) uses the numbers
+  if (!win || win.isDestroyed() || settings.mode !== "pill" || !pillDockKey) return;
+  try {
+    const display = getTargetDisplay();
+    const info = getDisplayInfo(display);
+    if (pillDockSignature(display, info, pillWindowX(display, info)) !== pillDockKey) applyModeToWindow("pill");
+  } catch (err) {
+    console.warn("Pill re-dock notice:", err.message);
+  }
+}
+
+// macOS "Natural scrolling" (System Settings > Trackpad / Mouse). Chromium's wheel
+// deltas already follow it, so the pill needs it to turn a two-finger swipe back into
+// the direction the fingers moved. The key is often missing until the user changes the
+// setting, and a missing key reads as false with the "boolean" type: read it as a string
+// ("1" / "0" / "" when missing) and treat anything but an explicit off as on (the default).
+function macNaturalScroll() {
+  if (process.platform !== "darwin") return true;
+  try {
+    if (!systemPreferences || typeof systemPreferences.getUserDefault !== "function") return true;
+    const value = String(systemPreferences.getUserDefault("com.apple.swipescrolldirection", "string") ?? "").trim().toLowerCase();
+    return !(value === "0" || value === "false" || value === "no");
+  } catch {
+    return true;
+  }
+}
+
 // Display details for the Dynamic Pill (notch detection on MacBooks)
-function getDisplayInfo() {
-  const display = getTargetDisplay();
+function getDisplayInfo(targetDisplay) {
+  const display = targetDisplay || getTargetDisplay();
   const menuBarHeight = Math.max(0, display.workArea.y - display.bounds.y);
-  // Notched MacBook menu bars are ~37pt tall vs ~24pt on non-notch Macs/external displays.
+  const forced = !!settings.notchStyle;
+  const base = { platform: process.platform, scaleFactor: display.scaleFactor, naturalScroll: macNaturalScroll() };
+
+  const mod = notchScreens ? getMacNotch() : null;
+  const screenInfo = mod ? mod.matchDisplay(display, notchScreens) : null;
+  if (screenInfo && screenInfo.notch) {
+    const n = screenInfo.notch;
+    return {
+      ...base,
+      hasNotch: true,
+      notchWidth: n.width,
+      notchHeight: n.height,
+      notchX: n.x,
+      menuBarHeight: menuBarHeight || n.height,
+      measured: true
+    };
+  }
+  if (screenInfo && !forced) {
+    // Measured: this display has no notch (external monitor, older MacBook)
+    return { ...base, hasNotch: false, notchWidth: 200, notchHeight: 0, notchX: null, menuBarHeight, measured: true };
+  }
+
+  // Heuristic: notched MacBook menu bars are ~37pt tall vs ~24pt on non-notch Macs/external displays.
   // The "Notch Compatibility" toggle can force the notch layout (e.g. auto-hidden menu bar).
-  const hasNotch = process.platform === "darwin" && (menuBarHeight >= 32 || !!settings.notchStyle);
+  const hasNotch = process.platform === "darwin" && (menuBarHeight >= 32 || forced);
+  const barHeight = hasNotch ? Math.max(32, menuBarHeight || 37) : menuBarHeight;
   return {
-    platform: process.platform,
+    ...base,
     hasNotch,
-    menuBarHeight: hasNotch ? Math.max(32, menuBarHeight || 37) : menuBarHeight,
     notchWidth: 200,
-    scaleFactor: display.scaleFactor
+    notchHeight: hasNotch ? barHeight : 0,
+    notchX: hasNotch ? (display.bounds.width - 200) / 2 : null,
+    menuBarHeight: barHeight,
+    measured: false
   };
 }
 
@@ -407,26 +739,55 @@ function registerShortcuts() {
 }
 
 function createTrayIcon() {
-  // Generate a clean 16x16 / 32x32 amber neon dot icon
-  const size = 32;
-  const canvas = `
-    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="${size/2}" cy="${size/2}" r="12" fill="#ff8a20" filter="drop-shadow(0 0 4px #ff5100)"/>
-      <circle cx="${size/2}" cy="${size/2}" r="6" fill="#fff8f0"/>
-    </svg>
-  `;
-  return nativeImage.createFromBuffer(Buffer.from(canvas));
+  // nativeImage cannot decode SVG, so the tray uses rendered files from src/assets.
+  // macOS: a black template image (trayTemplate.png + @2x), tinted by the menu bar.
+  // Windows: a multi-size .ico, so the taskbar picks the right size at any scaling.
+  const assets = path.join(__dirname, "src", "assets");
+  let img = nativeImage.createEmpty();
+  if (process.platform === "darwin") {
+    img = nativeImage.createFromPath(path.join(assets, "trayTemplate.png"));
+    if (!img.isEmpty()) img.setTemplateImage(true);
+  } else if (process.platform === "win32") {
+    img = nativeImage.createFromPath(path.join(assets, "tray.ico"));
+  }
+  if (img.isEmpty()) img = nativeImage.createFromPath(path.join(assets, "tray.png"));
+  if (img.isEmpty()) img = drawFallbackTrayIcon();
+  return img;
 }
+
+function drawFallbackTrayIcon() {
+  // Amber dot drawn as a raw bitmap (BGRA), used only if the icon files are missing.
+  const size = 16;
+  const buf = Buffer.alloc(size * size * 4);
+  const c = (size - 1) / 2;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const d = Math.hypot(x - c, y - c);
+      const a = Math.max(0, Math.min(1, 6.5 - d));
+      const i = (y * size + x) * 4;
+      buf[i] = 0x20; buf[i + 1] = 0x8a; buf[i + 2] = 0xff; buf[i + 3] = Math.round(a * 255);
+    }
+  }
+  return nativeImage.createFromBitmap(buf, { width: size, height: size });
+}
+
+let trayIconInfo = null; // reported by smoke mode (CI checks the icon really loaded)
 
 function createTray() {
   try {
     const icon = createTrayIcon();
+    try {
+      const size = icon.getSize();
+      trayIconInfo = { empty: icon.isEmpty(), width: size.width, height: size.height };
+    } catch {
+      trayIconInfo = { empty: icon.isEmpty() };
+    }
     tray = new Tray(icon);
-    tray.setToolTip("LUMEN 4.0 by Alok Shukla — Cosmic Constellation Edition");
+    tray.setToolTip("LUMEN 4.1 by Alok Shukla — Lyric Themes Edition");
 
     trayMenu = Menu.buildFromTemplate([
       {
-        label: "LUMEN 4.0 by Alok Shukla",
+        label: "LUMEN 4.1 by Alok Shukla",
         enabled: false
       },
       { type: "separator" },
@@ -664,71 +1025,21 @@ ipcMain.handle("license:activate", (_e, key) => {
 ipcMain.handle("settings:get", () => getSafeSettings());
 
 ipcMain.handle("settings:save", (_e, patch) => {
-  const allowed = [
-    "spotifyClientId",
-    "primaryColor",
-    "secondaryColor",
-    "gradientStyle",
-    "glow",
-    "borderThickness",
-    "ambientBlur",
-    "cornerRadius",
-    "notchStyle",
-    "audioReactive",
-    "bassSensitivity",
-    "beatSensitivity",
-    "smoothing",
-    "lyricSize",
-    "lyricStyle",
-    "lyricFont",
-    "wordHighlight",
-    "estimatedWords",
-    "clickThrough",
-    "launchAtLogin",
-    "minimizeToTray",
-    "screensaverTimeout",
-    "displayId"
-  ];
+  // Allowed keys are stored as sent; LUMEN 4.x settings are validated first (see SETTINGS_VALIDATORS)
+  const clean = sanitizeSettingsPatch(patch);
 
-  // LUMEN 4.0 settings are validated before being stored
-  const validators = {
-    lyricStyle: (v) => (["reel-3d", "cinematic", "minimal", "constellation"].includes(v) ? v : undefined),
-    musicService: (v) => (["spotify", "apple-music", "universal"].includes(v) ? v : undefined),
-    frameRateMode: (v) => (v === "battery" ? "battery" : "auto"),
-    chameleon: (v) => !!v,
-    vinylSpin: (v) => !!v,
-    lyricOffset: (v) => {
-      const n = Number(v);
-      if (!Number.isFinite(n)) return undefined;
-      return Math.max(-10, Math.min(10, Math.round(n * 10) / 10));
-    }
-  };
+  const displayChanged = "displayId" in clean && clean.displayId !== settings.displayId;
 
-  if (!patch || typeof patch !== "object") patch = {};
+  Object.assign(settings, clean);
 
-  let displayChanged = false;
-  if ("displayId" in patch && patch.displayId !== settings.displayId) {
-    displayChanged = true;
-  }
-
-  for (const key of allowed) {
-    if (key in patch && !(key in validators)) settings[key] = patch[key];
-  }
-
-  for (const [key, validate] of Object.entries(validators)) {
-    if (!(key in patch)) continue;
-    const value = validate(patch[key]);
-    if (value !== undefined) settings[key] = value;
-  }
-
-  if ("launchAtLogin" in patch) {
+  if ("launchAtLogin" in clean) {
     try {
-      app.setLoginItemSettings({ openAtLogin: !!patch.launchAtLogin });
+      app.setLoginItemSettings({ openAtLogin: !!clean.launchAtLogin });
     } catch {}
   }
 
-  if ("clickThrough" in patch && settings.mode === "everywhere" && win) {
-    win.setIgnoreMouseEvents(!!patch.clickThrough, { forward: true });
+  if ("clickThrough" in clean && settings.mode === "everywhere" && win) {
+    win.setIgnoreMouseEvents(!!clean.clickThrough, { forward: true });
   }
 
   if (displayChanged && win) {
@@ -771,6 +1082,11 @@ ipcMain.handle("window:set-ignore-mouse", (_e, ignore) => {
 });
 
 ipcMain.on("window:minimize", () => win && win.minimize());
+
+// The renderer reports play / pause so the taskbar thumbnail shows the right button
+ipcMain.on("playback:state", (_e, state) => {
+  winTaskbar.setPlaying(!!(state && state.playing));
+});
 
 ipcMain.on("window:close", () => {
   if (settings.minimizeToTray && win) {
@@ -817,6 +1133,92 @@ ipcMain.handle("audio:get-source-id", async () => {
 // SPOTIFY AUTHENTICATION & PLAYBACK API
 // ----------------------------------------------------
 
+// Spotify's 2026 developer rules: a Development Mode app (a personal Client ID) only
+// works when the app's owner has Spotify Premium, and for at most 5 registered users.
+// Everyone else gets HTTP 403 from the Web API. These are mapped to a structured
+// errorCode so the renderer can explain it and offer System Media (works with free
+// accounts, no setup):
+//   "premium-required"  Premium is needed (the owner's, or the listener's for playback control)
+//   "app-not-allowed"   this Client ID does not allow this account (not registered / user limit)
+
+function escapeHtmlText(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// Flattens a Spotify error body (JSON object or plain text) into one searchable string
+function spotifyErrorText(body) {
+  if (body === null || body === undefined) return "";
+  if (typeof body === "string") return body.trim();
+  if (typeof body !== "object") return String(body);
+  const parts = [];
+  const push = (v) => {
+    if (typeof v === "string" && v.trim()) parts.push(v.trim());
+  };
+  if (body.error && typeof body.error === "object") {
+    push(body.error.message);
+    push(body.error.reason);
+  } else {
+    push(body.error);
+  }
+  push(body.error_description);
+  push(body.message);
+  push(body.reason);
+  return parts.join(" · ");
+}
+
+const SPOTIFY_PREMIUM_PATTERN = /premium/i;
+const SPOTIFY_NOT_ALLOWED_PATTERN = /may not be registered|not registered|developer\.spotify\.com\/dashboard|not approved|user limit|too many users|development mode|allowlist|allow-list|whitelist/i;
+
+/**
+ * @param {number} status   HTTP status of the Spotify response
+ * @param {object|string} body  parsed JSON body, or the raw text when it was not JSON
+ * @param {"read"|"player"|"token"} context  what was called: reading playback,
+ *        a playback command, or the accounts token endpoint
+ * @returns {"premium-required"|"app-not-allowed"|null}
+ */
+function classifySpotifyError(status, body, context = "read") {
+  const code = Number(status) || 0;
+  const tokenCall = context === "token";
+  if (code !== 403 && !(tokenCall && (code === 400 || code === 401))) return null;
+  const text = spotifyErrorText(body);
+  if (SPOTIFY_PREMIUM_PATTERN.test(text)) return "premium-required";
+  if (SPOTIFY_NOT_ALLOWED_PATTERN.test(text)) return "app-not-allowed";
+  if (code !== 403 || text) return null; // another, explained error (bad scope, restriction, invalid client…)
+  // A bare 403: reading playback or signing in is never forbidden for a working Client ID,
+  // while playback commands are Premium-only for the listener
+  return context === "player" ? "premium-required" : "app-not-allowed";
+}
+
+function spotifyErrorMessage(errorCode, context = "read") {
+  if (errorCode === "premium-required") {
+    return context === "player"
+      ? "Spotify only lets Premium accounts control playback from apps. System Media works with free accounts (no setup)."
+      : "Spotify now needs Spotify Premium for a Client ID connection. System Media works with free accounts (no setup).";
+  }
+  if (errorCode === "app-not-allowed") {
+    return "Spotify blocked this Client ID for your account (Development Mode apps: owner needs Premium, max 5 registered users). System Media works with free accounts (no setup).";
+  }
+  return "";
+}
+
+// Reads a Spotify response body: JSON when it parses, otherwise the raw text
+async function readSpotifyBody(response) {
+  let raw = "";
+  try {
+    raw = await response.text();
+  } catch {
+    return "";
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+
+// Last refused sign-in / token refresh, reported by spotify:current while no token works
+let spotifyAuthError = null;
+
 async function spotifyToken() {
   if (settings.accessToken && Date.now() < settings.tokenExpiresAt - 60000) {
     return settings.accessToken;
@@ -835,12 +1237,18 @@ async function spotifyToken() {
         refresh_token: settings.refreshToken
       })
     });
-    const body = await response.json();
+    const body = await readSpotifyBody(response);
     if (!response.ok) {
-      throw new Error(body.error_description || "Spotify token refresh failed");
+      const errorCode = classifySpotifyError(response.status, body, "token");
+      spotifyAuthError = errorCode ? { errorCode, error: spotifyErrorMessage(errorCode) } : null;
+      throw new Error(spotifyErrorText(body) || "Spotify token refresh failed");
     }
+    if (!body || typeof body !== "object" || !body.access_token) {
+      throw new Error("Spotify token refresh returned no token");
+    }
+    spotifyAuthError = null;
     settings.accessToken = body.access_token;
-    settings.tokenExpiresAt = Date.now() + body.expires_in * 1000;
+    settings.tokenExpiresAt = Date.now() + (Number(body.expires_in) || 3600) * 1000;
     if (body.refresh_token) settings.refreshToken = body.refresh_token;
     saveSettings();
     return settings.accessToken;
@@ -907,12 +1315,19 @@ ipcMain.handle("spotify:connect", async () => {
           code_verifier: verifier
         })
       });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error_description || body.error || "Token exchange failed");
+      const body = await readSpotifyBody(response);
+      if (!response.ok) {
+        const errorCode = classifySpotifyError(response.status, body, "token");
+        const err = new Error(errorCode ? spotifyErrorMessage(errorCode) : (spotifyErrorText(body) || "Token exchange failed"));
+        err.errorCode = errorCode;
+        throw err;
+      }
+      if (!body || typeof body !== "object" || !body.access_token) throw new Error("Token exchange returned no token");
 
+      spotifyAuthError = null;
       settings.accessToken = body.access_token;
       settings.refreshToken = body.refresh_token || settings.refreshToken;
-      settings.tokenExpiresAt = Date.now() + body.expires_in * 1000;
+      settings.tokenExpiresAt = Date.now() + (Number(body.expires_in) || 3600) * 1000;
       saveSettings();
 
       res.writeHead(200, { "Content-Type": "text/html" });
@@ -932,8 +1347,8 @@ ipcMain.handle("spotify:connect", async () => {
       if (win) win.webContents.send("spotify:status", { connected: true });
     } catch (e) {
       res.writeHead(500, { "Content-Type": "text/html" });
-      res.end(`<h2>LUMEN authorization error: ${e.message}</h2>`);
-      if (win) win.webContents.send("spotify:status", { connected: false, error: e.message });
+      res.end(`<h2>LUMEN authorization error: ${escapeHtmlText(e.message)}</h2>`);
+      if (win) win.webContents.send("spotify:status", { connected: false, error: e.message, errorCode: e.errorCode || null });
     } finally {
       try { authServer.close(); } catch {}
       authServer = null;
@@ -953,13 +1368,17 @@ ipcMain.handle("spotify:disconnect", () => {
   settings.accessToken = "";
   settings.refreshToken = "";
   settings.tokenExpiresAt = 0;
+  spotifyAuthError = null;
   saveSettings();
   return true;
 });
 
 ipcMain.handle("spotify:current", async () => {
   const token = await spotifyToken();
-  if (!token) return { connected: false, error: "Not connected to Spotify" };
+  if (!token) {
+    if (spotifyAuthError) return { connected: false, error: spotifyAuthError.error, errorCode: spotifyAuthError.errorCode };
+    return { connected: false, error: "Not connected to Spotify" };
+  }
 
   try {
     const response = await fetch("https://api.spotify.com/v1/me/player", {
@@ -973,8 +1392,12 @@ ipcMain.handle("spotify:current", async () => {
       return { connected: false, error: "Spotify authorization expired. Reconnect in Settings." };
     }
     if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      throw new Error(body.error?.message || `Spotify returned ${response.status}`);
+      const body = await readSpotifyBody(response);
+      const errorCode = classifySpotifyError(response.status, body, "read");
+      if (errorCode) {
+        return { connected: false, error: spotifyErrorMessage(errorCode, "read"), errorCode, status: response.status };
+      }
+      throw new Error(spotifyErrorText(body) || `Spotify returned ${response.status}`);
     }
 
     const data = await response.json();
@@ -1000,10 +1423,17 @@ ipcMain.handle("spotify:current", async () => {
   }
 });
 
-// Spotify Playback Control IPCs
+// Spotify Playback Control IPCs.
+// Resolve to true on success, or { ok: false, error, errorCode?, errorContext?, status? } on
+// failure (errorCode: see classifySpotifyError), so the renderer can explain Premium errors.
+// errorContext says what Spotify refused: "token" (signing in, so nothing works) or
+// "player" (this command; reading playback may still work).
 async function spotifyPlayerAction(endpoint, method = "POST", bodyData = null) {
   const token = await spotifyToken();
-  if (!token) throw new Error("Spotify not connected");
+  if (!token) {
+    if (spotifyAuthError) return { ok: false, error: spotifyAuthError.error, errorCode: spotifyAuthError.errorCode, errorContext: "token" };
+    return { ok: false, error: "Spotify not connected" };
+  }
 
   const opts = {
     method,
@@ -1014,22 +1444,38 @@ async function spotifyPlayerAction(endpoint, method = "POST", bodyData = null) {
   };
   if (bodyData) opts.body = JSON.stringify(bodyData);
 
-  const res = await fetch(`https://api.spotify.com/v1/me/player/${endpoint}`, opts);
-  if (res.status === 204 || res.status === 200) return true;
-  if (res.status === 403 || res.status === 404) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.error?.message || "Playback command unavailable. Active Spotify Premium player required.");
+  let res;
+  try {
+    res = await fetch(`https://api.spotify.com/v1/me/player/${endpoint}`, opts);
+  } catch (err) {
+    return { ok: false, error: `Couldn't reach Spotify (${err.message})` };
   }
-  return true;
+  if (res.ok) return true;
+
+  const body = await readSpotifyBody(res);
+  if (res.status === 403) {
+    const errorCode = classifySpotifyError(403, body, "player");
+    if (errorCode) return { ok: false, error: spotifyErrorMessage(errorCode, "player"), errorCode, errorContext: "player", status: 403 };
+  }
+  if (res.status === 401) return { ok: false, error: "Spotify authorization expired. Reconnect in Settings.", status: 401 };
+  if (res.status === 404) return { ok: false, error: "No active Spotify device. Start playing in Spotify first.", status: 404 };
+  return { ok: false, error: spotifyErrorText(body) || `Spotify returned ${res.status}`, status: res.status };
 }
+
+function toSeekPositionMs(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+}
+
+const SPOTIFY_REPEAT_STATES = ["track", "context", "off"];
 
 ipcMain.handle("spotify:play", async () => spotifyPlayerAction("play", "PUT"));
 ipcMain.handle("spotify:pause", async () => spotifyPlayerAction("pause", "PUT"));
 ipcMain.handle("spotify:next", async () => spotifyPlayerAction("next", "POST"));
 ipcMain.handle("spotify:previous", async () => spotifyPlayerAction("previous", "POST"));
-ipcMain.handle("spotify:seek", async (_e, positionMs) => spotifyPlayerAction(`seek?position_ms=${Math.round(positionMs)}`, "PUT"));
+ipcMain.handle("spotify:seek", async (_e, positionMs) => spotifyPlayerAction(`seek?position_ms=${toSeekPositionMs(positionMs)}`, "PUT"));
 ipcMain.handle("spotify:shuffle", async (_e, state) => spotifyPlayerAction(`shuffle?state=${!!state}`, "PUT"));
-ipcMain.handle("spotify:repeat", async (_e, state) => spotifyPlayerAction(`repeat?state=${state}`, "PUT")); // "track" | "context" | "off"
+ipcMain.handle("spotify:repeat", async (_e, state) => spotifyPlayerAction(`repeat?state=${SPOTIFY_REPEAT_STATES.includes(state) ? state : "off"}`, "PUT"));
 
 // ----------------------------------------------------
 // APPLE MUSIC INTEGRATION (macOS AppleScript & Universal)
@@ -1271,11 +1717,63 @@ ipcMain.handle("art:fetch", async (_e, url) => {
 // DYNAMIC PILL & APP INFO
 // ----------------------------------------------------
 
-ipcMain.handle("display:info", () => getDisplayInfo());
+ipcMain.handle("display:info", async () => {
+  // macOS: wait for the notch measurement (startup / display change) so the pill
+  // is laid out with real numbers; bounded by mac-notch.js's ~2.5s timeout
+  if (process.platform === "darwin") {
+    try {
+      if (notchMeasureJob) await notchMeasureJob;
+      else if (!notchScreens) await measureNotch(false);
+    } catch {
+      // heuristic fallback below
+    }
+  }
+  return getDisplayInfo();
+});
 ipcMain.handle("app:info", () => ({
   version: app.getVersion(),
-  platform: process.platform
+  platform: process.platform,
+  onBattery: onBatteryPower
 }));
+
+// ----------------------------------------------------
+// BATTERY-AWARE REFRESH RATE
+// ----------------------------------------------------
+// The renderer runs at the display's native refresh rate on power and at 60 FPS on
+// battery (frameRateMode "auto"). Power changes are pushed as "power:changed".
+
+let onBatteryPower = false;
+
+function readOnBatteryPower(monitor) {
+  try {
+    if (typeof monitor.isOnBatteryPower === "function") return !!monitor.isOnBatteryPower();
+    return !!monitor.onBatteryPower;
+  } catch {
+    return false;
+  }
+}
+
+function sendPowerState() {
+  if (win && !win.isDestroyed() && win.webContents) {
+    win.webContents.send("power:changed", { onBattery: onBatteryPower });
+  }
+}
+
+// Call after app ready (powerMonitor is not usable before). Returns the initial state.
+function setupPowerMonitor(monitor = powerMonitor, notify = sendPowerState) {
+  if (!monitor || typeof monitor.on !== "function") return onBatteryPower;
+  onBatteryPower = readOnBatteryPower(monitor);
+  const update = (next) => {
+    if (next === onBatteryPower) return;
+    onBatteryPower = next;
+    notify();
+  };
+  monitor.on("on-battery", () => update(true));
+  monitor.on("on-ac", () => update(false));
+  // The charger may have been plugged in or out while the computer slept
+  monitor.on("resume", () => update(readOnBatteryPower(monitor)));
+  return onBatteryPower;
+}
 
 // ----------------------------------------------------
 // AUTO-UPDATER CONFIGURATION (GitHub Releases)
@@ -1492,8 +1990,41 @@ ipcMain.handle("updater:install", () => {
 // APP LIFECYCLE
 // ----------------------------------------------------
 
+// A second launch: bring LUMEN forward, and switch mode when a jump list entry asked for one
+app.on("second-instance", (_event, argv) => {
+  if (SMOKE_REPORT) smoke.secondInstances.push({ mode: parseModeArg(argv, VALID_MODES) });
+  if (!win || win.isDestroyed()) return;
+  const mode = parseModeArg(argv, VALID_MODES);
+  if (mode) {
+    setModeFromTray(mode);
+    return;
+  }
+  if (settings.mode === "pill") {
+    win.showInactive();
+    return;
+  }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+});
+
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return;
   loadSettings();
+
+  // LUMEN started from a jump list entry: open straight in that mode. A PRO mode
+  // after the trial falls back to desktop with the usual unlock message.
+  const launchMode = parseModeArg(process.argv, VALID_MODES);
+  if (launchMode && launchMode !== settings.mode) {
+    if (canUseProModes()) {
+      settings.mode = launchMode;
+      saveSettings();
+    } else {
+      app.once("browser-window-created", (_e, created) => {
+        created.webContents.once("did-finish-load", () => setMode(launchMode));
+      });
+    }
+  }
 
   // Handle desktop media request for system audio capture
   try {
@@ -1508,9 +2039,26 @@ app.whenReady().then(() => {
     console.warn("DisplayMediaRequestHandler not supported in this runtime:", e);
   }
 
+  try {
+    setupPowerMonitor();
+  } catch (err) {
+    console.warn("Power monitor unavailable:", err.message);
+  }
+
+  // macOS: measure the real notch of every screen (mac-notch.js) while the window loads.
+  // If the pill is already docked with the heuristic, it moves once the numbers are in.
+  measureNotch(false).then(() => redockPillIfChanged());
+
   createWindow();
   createTray();
   registerShortcuts();
+  winTaskbar.installJumpList();
+  if (SMOKE_REPORT) {
+    runSmoke().catch((err) => {
+      writeSmokeReport({ error: err && err.message });
+      app.quit();
+    });
+  }
 
   // Re-dock Everywhere / Ambient Lock / Dynamic Pill when a monitor is plugged in or
   // out, or its resolution or scaling changes. applyModeToWindow re-sends the mode,
@@ -1519,12 +2067,17 @@ app.whenReady().then(() => {
   const onDisplayChange = () => {
     clearTimeout(displayChangeTimer);
     displayChangeTimer = setTimeout(() => {
+      // Fresh notch numbers for the new arrangement / scaling (also in Desktop mode,
+      // so switching to the pill later uses them). The pill re-docks right away with
+      // what is known and again if the new measurement changes anything.
+      const measuring = measureNotch(true);
       if (!win || win.isDestroyed() || settings.mode === "desktop") return;
       try {
         applyModeToWindow(settings.mode);
       } catch (err) {
         console.warn("Display change notice:", err.message);
       }
+      measuring.then(() => redockPillIfChanged());
     }, 300);
   };
   screen.on("display-added", onDisplayChange);
@@ -1588,3 +2141,17 @@ app.on("activate", () => {
     win.focus();
   }
 });
+
+// Pure helpers for LUMEN's unit tests (Electron ignores the main script's exports)
+module.exports = {
+  _internals: {
+    classifySpotifyError,
+    spotifyErrorText,
+    spotifyErrorMessage,
+    sanitizeSettingsPatch,
+    sanitizeLyricOffsets,
+    loadSettings,
+    setupPowerMonitor,
+    getPowerState: () => ({ onBattery: onBatteryPower })
+  }
+};

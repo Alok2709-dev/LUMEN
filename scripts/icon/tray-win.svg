@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <defs>
+    <linearGradient id="tbg" x1="0" y1="0" x2="0" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2a1d3a"/>
+      <stop offset="0.36" stop-color="#2a1622"/>
+      <stop offset="0.5" stop-color="#552511"/>
+      <stop offset="0.5" stop-color="#150a09"/>
+      <stop offset="1" stop-color="#07050a"/>
+    </linearGradient>
+    <linearGradient id="tsun" x1="0" y1="4" x2="0" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffeab0"/>
+      <stop offset="0.45" stop-color="#ffbf4e"/>
+      <stop offset="1" stop-color="#ff7a1c"/>
+    </linearGradient>
+    <linearGradient id="tbar" x1="0" y1="18" x2="0" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffb848"/>
+      <stop offset="1" stop-color="#ff8a26"/>
+    </linearGradient>
+    <linearGradient id="trim" x1="0" y1="0" x2="0" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffe2b8" stop-opacity="0.78"/>
+      <stop offset="0.2" stop-color="#ffc98a" stop-opacity="0.25"/>
+      <stop offset="0.75" stop-color="#ffb070" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#ff9a50" stop-opacity="0.38"/>
+    </linearGradient>
+    
+  </defs>
+  
+  <path d="M22.22 0C25.03 0 26.44 0 27.71 0.42L27.96 0.48C29.61 1.08 30.92 2.39 31.52 4.04L31.58 4.29C32 5.56 32 6.97 32 9.78L32 22.22C32 25.03 32 26.44 31.58 27.71L31.52 27.96C30.92 29.61 29.61 30.92 27.96 31.52L27.71 31.58C26.44 32 25.03 32 22.22 32L9.78 32C6.97 32 5.56 32 4.29 31.58L4.04 31.52C2.39 30.92 1.08 29.61 0.48 27.96L0.42 27.71C0 26.44 0 25.03 0 22.22L0 9.78C0 6.97 0 5.56 0.42 4.29L0.48 4.04C1.08 2.39 2.39 1.08 4.04 0.48L4.29 0.42C5.56 0 6.97 0 9.78 0Z" fill="url(#tbg)"/>
+  <path d="M4 16A12 12 0 0 1 28 16Z" fill="url(#tsun)"/>
+  <path d="M7 20H9A1 1 0 0 1 10 21V27A1 1 0 0 1 9 28H7A1 1 0 0 1 6 27V21A1 1 0 0 1 7 20ZM15 18H17A1 1 0 0 1 18 19V29A1 1 0 0 1 17 30H15A1 1 0 0 1 14 29V19A1 1 0 0 1 15 18ZM23 20H25A1 1 0 0 1 26 21V27A1 1 0 0 1 25 28H23A1 1 0 0 1 22 27V21A1 1 0 0 1 23 20Z" fill="url(#tbar)"/>
+  <path d="M22.61 0.75C25.1 0.75 26.34 0.75 27.46 1.12L27.68 1.17C29.14 1.71 30.29 2.86 30.83 4.32L30.88 4.54C31.25 5.66 31.25 6.9 31.25 9.39L31.25 22.61C31.25 25.1 31.25 26.34 30.88 27.46L30.83 27.68C30.29 29.14 29.14 30.29 27.68 30.83L27.46 30.88C26.34 31.25 25.1 31.25 22.61 31.25L9.39 31.25C6.9 31.25 5.66 31.25 4.54 30.88L4.32 30.83C2.86 30.29 1.71 29.14 1.17 27.68L1.12 27.46C0.75 26.34 0.75 25.1 0.75 22.61L0.75 9.39C0.75 6.9 0.75 5.66 1.12 4.54L1.17 4.32C1.71 2.86 2.86 1.71 4.32 1.17L4.54 1.12C5.66 0.75 6.9 0.75 9.39 0.75Z" fill="none" stroke="url(#trim)" stroke-width="1.5"/>
+</svg>

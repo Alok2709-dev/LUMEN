@@ -1,0 +1,321 @@
+@import url("https://fonts.googleapis.com/css2?family=Lexend+Exa:wght@200;300;400&display=swap");
+
+/* ==========================================================================
+   LUMEN 4.1 — Aurora Veil lyric typography
+   LUMEN by Alok Shukla
+   --------------------------------------------------------------------------
+   Airy, wide-set light sans (Lexend Exa: the tracking lives in the font, so
+   Hindi / Devanagari falls back to a system Devanagari face with its
+   headline intact). Words rise softly like breath on cold air; the word
+   being sung catches a sheen of aurora colour (static gradient text plus a
+   light that sweeps across it with transform only).
+   Every selector is scoped to .cinematic-lyrics-engine.style-aurora or to
+   the picker preview .style-preview.preview-aurora.
+   ========================================================================== */
+
+.cinematic-lyrics-engine.style-aurora {
+  --aurora-green: 124, 245, 196;
+  --aurora-teal: 53, 208, 186;
+  --aurora-violet: 155, 123, 255;
+  --aurora-ice: 222, 240, 244;
+  --aurora-font: 'Lexend Exa', 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    'Kohinoor Devanagari', 'Nirmala UI', 'Noto Sans Devanagari', 'Mangal', system-ui, sans-serif;
+}
+
+/* ---------- current line ---------- */
+
+.cinematic-lyrics-engine.style-aurora .lyric-current {
+  font-family: var(--aurora-font);
+  font-weight: 300;
+  font-size: calc(var(--lyric-size) * 0.84);
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: rgba(var(--aurora-ice), 0.5);
+  gap: 0.22em 0.46em;
+  text-shadow: none;
+}
+
+/* The words rise in on their own (breath on cold air) */
+.cinematic-lyrics-engine.style-aurora .lyric-current.line-enter {
+  animation: none;
+}
+
+.cinematic-lyrics-engine.style-aurora .aurora-word {
+  display: inline-block;
+  position: relative;
+  isolation: isolate;
+  color: rgba(var(--aurora-ice), 0.46);
+  text-shadow: 0 0 18px rgba(var(--aurora-teal), 0.12);
+  transition: color 0.6s ease, text-shadow 0.8s ease, translate 0.7s cubic-bezier(0.2, 0.9, 0.25, 1);
+  animation: aurora-breath-rise 1.2s cubic-bezier(0.2, 0.85, 0.25, 1) both;
+  animation-delay: calc(var(--i, 0) * 65ms);
+}
+
+/* Sung so far: clear frosted white with a cool glow */
+.cinematic-lyrics-engine.style-aurora .aurora-word.active {
+  color: #f2fffb;
+  text-shadow:
+    0 0 12px rgba(var(--aurora-green), 0.32),
+    0 0 30px rgba(var(--primary-rgb), 0.16);
+}
+
+/* The word being sung: aurora gradient text, lifted a breath */
+.cinematic-lyrics-engine.style-aurora .aurora-word.current {
+  background-image: linear-gradient(100deg,
+    #ffffff 0%,
+    #e9fff6 18%,
+    rgb(var(--aurora-green)) 46%,
+    rgb(var(--aurora-teal)) 72%,
+    color-mix(in srgb, rgb(var(--aurora-violet)) 70%, var(--primary-color)) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+  translate: 0 -0.07em;
+  /* No text-shadow fade here: a shadow would paint over the gradient fill */
+  transition: color 0.6s ease, translate 0.7s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+/* Soft aurora glow behind the sung word */
+.cinematic-lyrics-engine.style-aurora .aurora-word.current::before {
+  content: "";
+  position: absolute;
+  left: -18%;
+  right: -18%;
+  top: -12%;
+  bottom: -12%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side,
+    rgba(var(--aurora-green), 0.2),
+    rgba(var(--aurora-teal), 0.08) 55%,
+    transparent 100%);
+  z-index: -1;
+  pointer-events: none;
+  animation: aurora-fade-in 0.7s ease both;
+}
+
+/* The sheen: a soft light gliding across the word, left to right (transform only).
+   Its centre travels from the word's left edge to its right edge. */
+.cinematic-lyrics-engine.style-aurora .aurora-word.current::after {
+  content: "";
+  position: absolute;
+  top: -6%;
+  bottom: -6%;
+  left: 0;
+  width: max(60%, 1.1em);
+  border-radius: 50%;
+  background: radial-gradient(closest-side,
+    rgba(255, 255, 255, 0.3),
+    rgba(var(--aurora-green), 0.1) 55%,
+    transparent 100%);
+  pointer-events: none;
+  will-change: transform;
+  animation: aurora-sheen 2.8s cubic-bezier(0.45, 0, 0.35, 1) infinite;
+}
+
+/* A one-word line is set larger and lighter, so it reads as a deliberate moment */
+.cinematic-lyrics-engine.style-aurora .aurora-word:only-child {
+  font-size: 1.45em;
+  font-weight: 200;
+}
+
+.cinematic-lyrics-engine.style-aurora .aurora-word.current:only-child::before {
+  left: -60%;
+  right: -60%;
+  top: -10%;
+  bottom: -10%;
+}
+
+/* ---------- neighbouring lines ---------- */
+
+.cinematic-lyrics-engine.style-aurora .lyric-prev,
+.cinematic-lyrics-engine.style-aurora .lyric-next {
+  font-family: var(--aurora-font);
+  font-weight: 300;
+  letter-spacing: 0;
+  color: rgba(196, 226, 232, 0.34);
+  filter: none;
+}
+
+.cinematic-lyrics-engine.style-aurora .lyric-prev {
+  font-size: calc(var(--lyric-size) * 0.38);
+}
+
+.cinematic-lyrics-engine.style-aurora .lyric-next {
+  font-size: calc(var(--lyric-size) * 0.36);
+  color: rgba(196, 226, 232, 0.27);
+}
+
+body.lyrics-seekable .cinematic-lyrics-engine.style-aurora .lyric-line.seekable:hover {
+  color: rgba(222, 252, 242, 0.78);
+}
+
+body.lyrics-seekable .cinematic-lyrics-engine.style-aurora .lyric-line.seekable::before {
+  background: rgba(var(--aurora-green), 0.07);
+  box-shadow: inset 0 0 0 1px rgba(var(--aurora-green), 0.24);
+}
+
+/* ---------- the sky behind the scene (only while the Aurora scene runs) ---------- */
+
+/* Night-sky wash and a horizon glow behind the mountains: static CSS on the scene
+   canvas, so they cost nothing per frame. They thin out towards the window edges
+   so LUMEN's edge glow stays visible. */
+body[data-lyric-theme="aurora"].mode-desktop .theme-scene-canvas,
+body[data-lyric-theme="aurora"].mode-ambient-lock .theme-scene-canvas {
+  background:
+    radial-gradient(70% 26% at 50% 100%, rgba(124, 245, 196, 0.13), rgba(53, 208, 186, 0.06) 55%, transparent 100%),
+    radial-gradient(36% 18% at 72% 100%, rgba(var(--primary-rgb), 0.08), transparent 100%),
+    radial-gradient(130% 85% at 50% 0%, rgba(4, 13, 32, 0.6), rgba(5, 15, 32, 0.34) 55%, transparent 100%);
+}
+
+body[data-lyric-theme="aurora"].mode-ambient-lock .theme-scene-canvas {
+  background:
+    radial-gradient(75% 30% at 50% 100%, rgba(124, 245, 196, 0.16), rgba(53, 208, 186, 0.07) 55%, transparent 100%),
+    radial-gradient(38% 20% at 72% 100%, rgba(var(--primary-rgb), 0.09), transparent 100%),
+    radial-gradient(140% 95% at 50% 0%, rgba(5, 15, 38, 0.95), rgba(5, 14, 30, 0.6) 55%, rgba(5, 12, 24, 0.2) 100%);
+}
+
+/* ---------- modes ---------- */
+
+/* Full-screen modes: a little larger */
+body.mode-everywhere .cinematic-lyrics-engine.style-aurora .lyric-current,
+body.mode-ambient-lock .cinematic-lyrics-engine.style-aurora .lyric-current {
+  font-size: calc(var(--lyric-size) * 1.12);
+}
+
+/* Everywhere: floats over the user's apps, so the lyrics sit on a soft pane of
+   night glass (a static, feathered scrim), get a dark edge and a firmer weight */
+body.mode-everywhere .cinematic-lyrics-engine.style-aurora::before {
+  content: "";
+  position: absolute;
+  inset: -42% -5%;
+  /* Fully feathered (no visible edge): deepest behind the lines, fading to nothing */
+  background: radial-gradient(closest-side,
+    rgba(5, 14, 30, 0.54) 0%,
+    rgba(5, 14, 30, 0.5) 38%,
+    rgba(5, 14, 30, 0.36) 58%,
+    rgba(5, 14, 30, 0.17) 76%,
+    rgba(5, 14, 30, 0.05) 90%,
+    rgba(5, 14, 30, 0) 100%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-aurora .lyric-current {
+  font-weight: 400;
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-aurora .aurora-word {
+  color: rgba(var(--aurora-ice), 0.82);
+  text-shadow: 0 1px 3px rgba(0, 8, 18, 0.7), 0 0 14px rgba(0, 8, 18, 0.45);
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-aurora .aurora-word.active {
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 8, 18, 0.75), 0 0 16px rgba(0, 8, 18, 0.5), 0 0 26px rgba(var(--aurora-green), 0.28);
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-aurora .aurora-word.current {
+  background-image: linear-gradient(100deg, #ffffff 0%, #f0fff9 30%, #b8fbe0 62%, #c9bcff 100%);
+  text-shadow: none;
+}
+
+body.mode-everywhere .cinematic-lyrics-engine.style-aurora .lyric-prev,
+body.mode-everywhere .cinematic-lyrics-engine.style-aurora .lyric-next {
+  font-weight: 400;
+  color: rgba(226, 244, 246, 0.62);
+  text-shadow: 0 1px 3px rgba(0, 8, 18, 0.7);
+}
+
+/* ---------- keyframes ---------- */
+
+@keyframes aurora-breath-rise {
+  0% { opacity: 0; transform: translate3d(0, 0.45em, 0) scale(0.985); }
+  55% { opacity: 1; }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes aurora-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes aurora-sheen {
+  0% { transform: translate3d(-50%, 0, 0); opacity: 0; }
+  20% { opacity: 1; }
+  75% { opacity: 1; }
+  100% { transform: translate3d(117%, 0, 0); opacity: 0; }
+}
+
+/* ---------- style picker preview ---------- */
+
+.style-choice-btn .style-preview.preview-aurora {
+  background:
+    radial-gradient(circle at 9% 18%, rgba(255, 255, 255, 0.85) 0 0.6px, transparent 1.4px),
+    radial-gradient(circle at 27% 9%, rgba(255, 255, 255, 0.6) 0 0.5px, transparent 1.3px),
+    radial-gradient(circle at 48% 14%, rgba(255, 255, 255, 0.7) 0 0.6px, transparent 1.4px),
+    radial-gradient(circle at 71% 8%, rgba(255, 255, 255, 0.55) 0 0.5px, transparent 1.3px),
+    radial-gradient(circle at 92% 20%, rgba(255, 255, 255, 0.75) 0 0.6px, transparent 1.4px),
+    radial-gradient(60% 40% at 30% 78%, rgba(124, 245, 196, 0.16), transparent),
+    radial-gradient(50% 40% at 75% 66%, rgba(155, 123, 255, 0.14), transparent),
+    linear-gradient(180deg, #030916 0%, #06142a 60%, #0a2132 100%);
+}
+
+/* The curtain: a wavy band of fine rays (inline SVG, no network), green -> teal ->
+   violet with a touch of the user's colour, swaying slowly (transform only) */
+.style-choice-btn .style-preview.preview-aurora::before {
+  content: "";
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  top: -6%;
+  bottom: 8%;
+  background:
+    radial-gradient(22% 60% at 92% 52%, rgba(var(--primary-rgb), 0.3), transparent),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='c'%3E%3Cstop offset='0' stop-color='%237cf5c4'/%3E%3Cstop offset='.45' stop-color='%2335d0ba'/%3E%3Cstop offset='.75' stop-color='%238f86ff'/%3E%3Cstop offset='1' stop-color='%23b07bff'/%3E%3C/linearGradient%3E%3ClinearGradient id='v' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='.5' stop-color='%23fff' stop-opacity='.45'/%3E%3Cstop offset='.86' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='.3'/%3E%3C/linearGradient%3E%3Cpattern id='r' width='17' height='40' patternUnits='userSpaceOnUse'%3E%3Crect width='17' height='40' fill='%23fff' opacity='.3'/%3E%3Crect x='0.5' width='1.2' height='40' fill='%23fff' opacity='1'/%3E%3Crect x='3.2' width='0.6' height='40' fill='%23fff' opacity='0.7'/%3E%3Crect x='5.5' width='1.6' height='40' fill='%23fff' opacity='0.55'/%3E%3Crect x='8.8' width='0.8' height='40' fill='%23fff' opacity='0.9'/%3E%3Crect x='11.4' width='1.1' height='40' fill='%23fff' opacity='0.5'/%3E%3Crect x='14.2' width='0.7' height='40' fill='%23fff' opacity='0.8'/%3E%3C/pattern%3E%3Cfilter id='b' x='-10%' y='-50%' width='120%' height='200%'%3E%3CfeGaussianBlur stdDeviation='2.2'/%3E%3C/filter%3E%3Cmask id='m' maskContentUnits='userSpaceOnUse'%3E%3Cpath d='M0 30.9 L5 31.1 L10 31.0 L15 30.5 L20 30.0 L25 29.4 L30 29.0 L35 28.8 L40 28.8 L45 29.0 L50 29.2 L55 29.4 L60 29.4 L65 29.2 L70 28.6 L75 27.6 L80 26.3 L85 24.8 L90 23.3 L95 22.0 L100 20.9 L105 20.3 L110 20.1 L115 20.4 L120 21.2 L125 22.2 L130 23.5 L135 24.7 L140 25.7 L145 26.6 L150 27.1 L155 27.4 L160 27.4 L165 27.4 L170 27.3 L175 27.5 L180 27.8 L185 28.4 L190 29.2 L195 30.1 L200 31.0 L200 11.6 L195 11.9 L190 12.3 L185 12.8 L180 13.4 L175 14.1 L170 14.8 L165 15.2 L160 15.4 L155 15.1 L150 14.3 L145 12.9 L140 10.9 L135 8.6 L130 6.0 L125 3.5 L120 1.3 L115 -0.4 L110 -1.5 L105 -1.7 L100 -1.1 L95 0.3 L90 2.4 L85 4.8 L80 7.4 L75 10.0 L70 12.3 L65 14.2 L60 15.6 L55 16.5 L50 16.9 L45 17.0 L40 16.8 L35 16.3 L30 15.8 L25 15.2 L20 14.6 L15 13.8 L10 12.9 L5 11.8 L0 10.6 Z' fill='url(%23v)'/%3E%3C/mask%3E%3Cmask id='k' maskContentUnits='userSpaceOnUse'%3E%3Crect width='200' height='40' fill='url(%23r)'/%3E%3C/mask%3E%3C/defs%3E%3Cg filter='url(%23b)' opacity='.5'%3E%3Crect width='200' height='40' fill='url(%23c)' mask='url(%23m)'/%3E%3C/g%3E%3Cg mask='url(%23k)'%3E%3Crect width='200' height='40' fill='url(%23c)' mask='url(%23m)'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  transform-origin: 50% 100%;
+  animation: aurora-preview-sway 6.5s ease-in-out infinite alternate;
+}
+
+/* Distant mountains */
+.style-choice-btn .style-preview.preview-aurora::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 10px;
+  background: linear-gradient(180deg, #0f1d31, #04080f);
+  clip-path: polygon(0 100%, 0 62%, 7% 30%, 13% 58%, 22% 16%, 31% 60%, 40% 40%, 50% 66%, 59% 24%, 68% 56%, 77% 36%, 86% 62%, 93% 32%, 100% 52%, 100% 100%);
+}
+
+@keyframes aurora-preview-sway {
+  0% { transform: translate3d(-3%, 0, 0) skewX(-8deg) scaleY(0.92); opacity: 0.82; }
+  100% { transform: translate3d(3%, 0, 0) skewX(7deg) scaleY(1.06); opacity: 1; }
+}
+
+/* ---------- reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .cinematic-lyrics-engine.style-aurora .aurora-word,
+  .cinematic-lyrics-engine.style-aurora .aurora-word.current::before,
+  .style-choice-btn .style-preview.preview-aurora::before {
+    animation: none;
+  }
+
+  .cinematic-lyrics-engine.style-aurora .aurora-word {
+    transition: color 0.6s ease, text-shadow 0.8s ease;
+  }
+
+  .cinematic-lyrics-engine.style-aurora .aurora-word.current {
+    translate: none;
+  }
+
+  /* A still, gentle highlight instead of the sweep */
+  .cinematic-lyrics-engine.style-aurora .aurora-word.current::after {
+    animation: none;
+    left: 8%;
+    width: 52%;
+    opacity: 0.55;
+  }
+}

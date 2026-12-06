@@ -46,12 +46,17 @@ contextBridge.exposeInMainWorld("lumen", {
   getDisplayInfo: () => ipcRenderer.invoke("display:info"),
   getAppInfo: () => ipcRenderer.invoke("app:info"),
 
+  // LUMEN 4.1: battery-aware refresh rate ({ onBattery })
+  onPowerChanged: (callback) => ipcRenderer.on("power:changed", (_e, data) => callback(data)),
+
   // Events & Shortcuts
   onSpotifyStatus: (callback) => ipcRenderer.on("spotify:status", (_e, data) => callback(data)),
   onToast: (callback) => ipcRenderer.on("toast", (_e, msg) => callback(msg)),
   onSpotifyTogglePlay: (callback) => ipcRenderer.on("spotify:toggle-play", () => callback()),
   onSpotifyRemoteNext: (callback) => ipcRenderer.on("spotify:remote-next", () => callback()),
   onSpotifyRemotePrev: (callback) => ipcRenderer.on("spotify:remote-prev", () => callback()),
+  // Play / pause state for the Windows taskbar thumbnail buttons
+  setPlaybackState: (state) => ipcRenderer.send("playback:state", state),
 
   // Auto-Updater API
   checkForUpdates: () => ipcRenderer.invoke("updater:check"),

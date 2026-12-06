@@ -1,15 +1,15 @@
 /* ==========================================================================
-   LUMEN by Alok Shukla — Dynamic Pill (v4.0)
+   LUMEN by Alok Shukla — Dynamic Pill (v4.1)
    Dynamic-Island-style compact mode around the MacBook notch / top-center on
    Windows, plus the reusable ".lumen-vinyl" spinning-record artwork look.
 
    Sections:
      1. Pill-mode app shell (hide everything except the pill)
-     2. Dynamic Pill shape, glow & rim
+     2. Dynamic Pill shape, glow & rim (+ song announcement state)
      3. Shared morphing elements (art, EQ)
      4. Lyric slots (crossfade + marquee)
      5. Expanded content (info, controls)
-     6. Notch variant
+     6. Notch variant (pure-black island grown out of the notch)
      7. Reusable vinyl artwork (.lumen-vinyl)
      8. Keyframes & reduced motion
    ========================================================================== */
@@ -139,6 +139,19 @@ body.mode-pill .toast-pill.show {
     top 0.3s var(--dp-smooth);
 }
 
+/* Song announcement (announce()): the new song's art + title, no controls.
+   Visual only; the window stays click-through until the user really hovers. */
+.dynamic-pill.is-announcing:not(.is-expanded) {
+  width: var(--dp-ew, 440px);
+  height: var(--dp-ah, 106px);
+  border-radius: var(--dp-re, 30px);
+  transition:
+    width var(--dp-grow) var(--dp-spring),
+    height var(--dp-grow) var(--dp-spring),
+    border-radius 0.46s var(--dp-smooth),
+    top 0.3s var(--dp-smooth);
+}
+
 /* Colored rim glow that breathes with the bass (--audio-bass-boost ~0.7..2.5) */
 .dp-glow {
   position: absolute;
@@ -198,7 +211,8 @@ body.mode-pill .toast-pill.show {
 }
 
 .dynamic-pill.is-hovering .dp-shell::after,
-.dynamic-pill.is-expanded .dp-shell::after {
+.dynamic-pill.is-expanded .dp-shell::after,
+.dynamic-pill.is-announcing .dp-shell::after {
   opacity: 1;
 }
 
@@ -224,7 +238,8 @@ body.mode-pill .toast-pill.show {
   transition: opacity 0.25s ease;
 }
 
-.dynamic-pill.is-expanded .dp-tint {
+.dynamic-pill.is-expanded .dp-tint,
+.dynamic-pill.is-announcing .dp-tint {
   opacity: 1;
   transition: opacity 0.5s ease 0.08s;
 }
@@ -248,7 +263,8 @@ body.mode-pill .toast-pill.show {
   pointer-events: none;
 }
 
-.dynamic-pill.is-expanded .dp-art {
+.dynamic-pill.is-expanded .dp-art,
+.dynamic-pill.is-announcing .dp-art {
   transform: translate3d(var(--dp-art-ex, 18px), var(--dp-art-ey, 18px), 0) scale(1);
   transition: transform var(--dp-grow) var(--dp-spring);
 }
@@ -308,7 +324,8 @@ body.mode-pill .toast-pill.show {
   pointer-events: none;
 }
 
-.dynamic-pill.is-expanded .dp-eq {
+.dynamic-pill.is-expanded .dp-eq,
+.dynamic-pill.is-announcing .dp-eq {
   transform: translate3d(var(--dp-eq-ex, 397px), var(--dp-eq-ey, 21px), 0) scale(var(--dp-eq-es, 1));
   transition: transform var(--dp-grow) var(--dp-spring);
 }
@@ -350,7 +367,8 @@ body.mode-pill .toast-pill.show {
   transition: opacity 0.26s ease 0.14s, transform 0.4s var(--dp-smooth) 0.08s, filter 0.3s ease 0.1s;
 }
 
-.dynamic-pill.is-expanded .dp-lyric-compact {
+.dynamic-pill.is-expanded .dp-lyric-compact,
+.dynamic-pill.is-announcing .dp-lyric-compact {
   opacity: 0;
   transform: translate3d(0, -3px, 0) scale(0.97);
   filter: blur(3px);
@@ -405,6 +423,7 @@ body.mode-pill .toast-pill.show {
 
 /* Save GPU work for the slot that is currently faded out */
 .dynamic-pill.is-expanded .dp-lyric-compact .dp-track,
+.dynamic-pill.is-announcing .dp-lyric-compact .dp-track,
 .dynamic-pill:not(.is-expanded) .dp-lyric-full .dp-track {
   animation-play-state: paused;
 }
@@ -441,7 +460,8 @@ body.mode-pill .toast-pill.show {
     visibility 0s linear 0.2s;
 }
 
-.dynamic-pill.is-expanded .dp-xonly {
+.dynamic-pill.is-expanded .dp-xonly,
+.dynamic-pill.is-announcing .dp-info {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -456,6 +476,11 @@ body.mode-pill .toast-pill.show {
 
 .dynamic-pill.is-expanded .dp-controls {
   transition-delay: 0.18s, 0.14s, 0.18s, 0s;
+}
+
+/* The announcement shows the new song only; the lyric line belongs to the old one */
+.dynamic-pill.is-announcing:not(.is-expanded) .dp-lyric-full {
+  opacity: 0;
 }
 
 .dp-info {
@@ -711,59 +736,125 @@ body.mode-pill .toast-pill.show {
 }
 
 /* ==========================================================================
-   6. NOTCH VARIANT (MacBook): pure black, flush with the screen top
+   6. NOTCH VARIANT (MacBook): a pure-black island that grows out of the
+   hardware notch. pill.js sizes it from the measured notch:
+     --dp-chs  slim island = notch height      --dp-rcs  its bottom corners
+     --dp-ch   + one lyric row (.has-lyric)    --dp-rc   its bottom corners
+     --dp-ah   song announcement height        --dp-ear  concave fillet radius
+   Art sits on the left wing, the EQ on the right wing; nothing is drawn over
+   the camera area between them.
    ========================================================================== */
 
-.dynamic-pill.has-notch {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
+/* A real spring (Chromium linear() easing) for the island; the capsule keeps
+   its cubic-bezier. Overshoot ~8%, which still fits the 480 x 240 window. */
+@supports (transition-timing-function: linear(0, 1)) {
+  .dynamic-pill.has-notch {
+    --dp-spring: linear(0, 0.031, 0.109, 0.217, 0.341, 0.469, 0.592, 0.705, 0.803, 0.886, 0.953, 1.003,
+      1.04, 1.064, 1.078, 1.083, 1.082, 1.077, 1.068, 1.058, 1.048, 1.037, 1.028, 1.019, 1.012, 1.006,
+      1.001, 0.998, 0.995, 0.994, 1);
+    --dp-grow: 0.56s;
+  }
 }
 
+.dynamic-pill.has-notch {
+  height: var(--dp-chs, 37px);
+  border-radius: 0 0 var(--dp-rcs, 13px) var(--dp-rcs, 13px);
+  animation: dp-enter-notch 0.5s var(--dp-smooth) both;
+}
+
+/* A real lyric hangs one row under the notch, still part of the island */
+.dynamic-pill.has-notch.has-lyric {
+  height: var(--dp-ch, 63px);
+  border-radius: 0 0 var(--dp-rc, 17px) var(--dp-rc, 17px);
+}
+
+.dynamic-pill.has-notch.is-announcing:not(.is-expanded) {
+  height: var(--dp-ah, 125px);
+  border-radius: 0 0 var(--dp-re, 28px) var(--dp-re, 28px);
+}
+
+.dynamic-pill.has-notch.is-expanded {
+  height: var(--dp-eh, 175px);
+  border-radius: 0 0 var(--dp-re, 28px) var(--dp-re, 28px);
+}
+
+/* Pure black like the hardware: no glass highlight, no rim, no drop shadow
+   while collapsed (the shadow only separates the open island from windows) */
 .dynamic-pill.has-notch .dp-shell {
   background: #000;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
+  box-shadow: none;
+  transition: box-shadow 0.3s ease;
 }
 
-/* No rim along the screen edge: border only on the sides and bottom */
+.dynamic-pill.has-notch.is-expanded .dp-shell,
+.dynamic-pill.has-notch.is-announcing .dp-shell {
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* Rim on the open island only, and never along the screen edge */
 .dynamic-pill.has-notch .dp-shell::after {
   padding-top: 0;
   background: linear-gradient(180deg,
     rgba(var(--dp-p), 0) 0%,
-    rgba(var(--dp-p), 0.45) 55%,
-    rgba(var(--dp-s), 0.7) 100%);
+    rgba(var(--dp-p), 0) 30%,
+    rgba(var(--dp-p), 0.4) 70%,
+    rgba(var(--dp-s), 0.65) 100%);
+  opacity: 0;
 }
 
-/* Keep the menu-bar row pure black so it merges with the physical notch */
+.dynamic-pill.has-notch.is-expanded .dp-shell::after,
+.dynamic-pill.has-notch.is-announcing .dp-shell::after {
+  opacity: 0.8;
+}
+
+/* Keep the notch row pure black so it merges with the physical notch */
 .dynamic-pill.has-notch .dp-tint {
   -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent var(--dp-ct, 43px), #000 calc(var(--dp-ct, 43px) + 28px));
   mask-image: linear-gradient(180deg, transparent 0, transparent var(--dp-ct, 43px), #000 calc(var(--dp-ct, 43px) + 28px));
 }
 
+/* Bass glow only spills out under the island, never around the notch row */
 .dynamic-pill.has-notch .dp-glow {
   box-shadow:
-    0 6px 16px 0 rgba(var(--dp-p), 0.5),
-    0 10px 32px 2px rgba(var(--dp-s), 0.24);
+    0 10px 16px -9px rgba(var(--dp-p), 0.65),
+    0 16px 26px -14px rgba(var(--dp-s), 0.4);
 }
 
-/* Concave "ears" where the black shape meets the top edge of the screen */
+.dynamic-pill.has-notch.is-paused .dp-glow {
+  opacity: 0.1;
+}
+
+/* No lyric (instrumental / not found): the slim island shows no lyric row */
+.dynamic-pill.has-notch:not(.has-lyric) .dp-lyric-compact {
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+/* Concave "ears" where the black shape meets the top edge of the screen,
+   so the island looks like it grows out of the bezel */
 .dynamic-pill.has-notch::before,
 .dynamic-pill.has-notch::after {
   content: "";
   position: absolute;
   top: 0;
-  width: 12px;
-  height: 12px;
+  width: var(--dp-ear, 9px);
+  height: var(--dp-ear, 9px);
   pointer-events: none;
 }
 
 .dynamic-pill.has-notch::before {
-  left: -12px;
-  background: radial-gradient(circle at 0 100%, transparent 11.5px, #000 12px);
+  left: calc(-1 * var(--dp-ear, 9px));
+  background: radial-gradient(circle at 0 100%, transparent calc(var(--dp-ear, 9px) - 0.5px), #000 var(--dp-ear, 9px));
 }
 
 .dynamic-pill.has-notch::after {
-  right: -12px;
-  background: radial-gradient(circle at 100% 100%, transparent 11.5px, #000 12px);
+  right: calc(-1 * var(--dp-ear, 9px));
+  background: radial-gradient(circle at 100% 100%, transparent calc(var(--dp-ear, 9px) - 0.5px), #000 var(--dp-ear, 9px));
+}
+
+/* Appearing: the island widens out of the notch, then its content fades in */
+.dynamic-pill.has-notch .dp-stage {
+  animation: dp-fade-in 0.32s ease 0.16s both;
 }
 
 /* ==========================================================================
@@ -858,6 +949,25 @@ body.mode-pill .toast-pill.show {
   }
 }
 
+/* Notch island: starts as wide as the notch itself (--dp-enter-sx) */
+@keyframes dp-enter-notch {
+  from {
+    transform: scaleX(var(--dp-enter-sx, 0.7));
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes dp-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes dp-line-in {
   from {
     opacity: 0;
@@ -940,5 +1050,32 @@ body.mode-pill .toast-pill.show {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* Notch island: no spring and no growing; the island snaps to size and its
+     content only fades (hover, song announcement, first appearance) */
+  .dynamic-pill.has-notch {
+    animation: dp-fade-in 0.18s ease both !important;
+  }
+
+  .dynamic-pill.has-notch .dp-stage {
+    animation: none !important;
+  }
+
+  .dynamic-pill.has-notch .dp-xonly {
+    transform: none !important;
+    filter: none !important;
+    transition: opacity 0.16s ease, visibility 0s linear 0.16s !important;
+  }
+
+  .dynamic-pill.has-notch.is-expanded .dp-xonly,
+  .dynamic-pill.has-notch.is-announcing .dp-info {
+    transition: opacity 0.16s ease, visibility 0s linear 0s !important;
+  }
+
+  .dynamic-pill.has-notch .dp-lyric-compact {
+    transform: none !important;
+    filter: none !important;
+    transition: opacity 0.16s ease !important;
   }
 }

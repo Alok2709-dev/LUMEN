@@ -1,10 +1,27 @@
-# LUMEN 4.0 by Alok Shukla — "Cosmic Constellation & 120 FPS ProMotion" Edition
+# LUMEN 4.1 by Alok Shukla — "Lyric Themes" Edition
 
 > A cinematic desktop music companion for Windows 10/11 and macOS featuring **Reel 3D Kinetic Lyrics**, the new **Cosmic Constellation** lyrics theme, **Chameleon album-art glow**, a **Dynamic Pill** around the MacBook notch, **Music-Reactive Screen Perimeter Glow**, **Transparent Fullscreen Overlay (Everywhere Mode)**, and **Spotify, Apple Music & zero-setup System Media** playback sync.
 
 Inspired by aesthetic Instagram Reels, LUMEN transforms your entire display into an immersive ambient music sanctuary.
 
 ---
+
+## 🆕 What's New in 4.1
+
+- 🎨 **Five new lyric themes** (Settings ➔ Lyrics): each one draws its own animated scene behind the lyrics, follows your colors (and Chameleon album colors), stays light in Everywhere mode and goes calm and still with reduced motion.
+  - 🌸 **Sakura Bloom**: cherry blossoms drift through a spring night while every sung word blooms in soft blush light.
+  - 🌌 **Aurora Veil**: northern lights fold and ripple over a quiet arctic night while airy type breathes in their glow.
+  - ✨ **Firefly Meadow**: fireflies wander a summer meadow and gather like lanterns around every word.
+  - 🫧 **Bubble Pop**: pastel soap bubbles drift up and softly pop on every sung word, with bouncy rounded lyrics.
+  - 🌧️ **Rainy Window**: a cozy night city through a rainy window, with soft bokeh, sliding drops and lyrics wiped clear on fogged glass.
+- ☀️ **New app icon**: the *Sound Sun*, a warm sun whose rays are sound bars. It appears in the Dock, the taskbar, the installer and the menu bar / system tray (where the old tray icon could show up blank).
+- 👆 **Tap a lyric line to jump there**: click the previous or next line to seek straight to it, with Spotify, Apple Music and System Media.
+- 🎚️ **Per-song sync memory**: a sync correction made with the SYNC buttons, the pill or the `[` / `]` keys is remembered for that song and comes back the next time it plays. The "All songs" offset (for Bluetooth delay) is kept separately.
+- 🟢 **Clear Spotify 2026 messages**: since February 2026 Spotify only lets Premium accounts use a personal Client ID. When Spotify refuses, LUMEN now says why and offers *Use System Media (no setup)* in one click.
+- 🔋 **Battery-aware frame rate**: with Refresh Rate on *Auto*, LUMEN runs at 60 FPS on battery and returns to your display's full refresh rate when plugged in. If frames start dropping, effects scale down on their own.
+- 💊 **Notch-native Dynamic Pill on MacBooks**: LUMEN measures the real notch and turns the pill into a true-black island around it, with artwork and EQ on either side of the camera, a short pop on every song change and a two-finger swipe for next / previous.
+- 🪟 **Windows taskbar controls**: Previous / Play-Pause / Next buttons on LUMEN's taskbar thumbnail, and a jump list (right-click the taskbar icon) to open straight into Everywhere, Dynamic Pill or Ambient Lock.
+- 🍎 **One Mac app for Intel and Apple Silicon** (universal build).
 
 ## 🆕 What's New in 4.0
 
@@ -136,18 +153,25 @@ LUMEN/
 ├── media-bridge.js     # Universal System Media: Windows SMTC PowerShell/WinRT helper + macOS AppleScript fallback
 ├── mac-artwork.js      # Apple Music album covers on macOS (embedded artwork + Apple Music catalog)
 ├── mac-updater.js      # macOS in-place updater (download, verify, swap LUMEN.app, relaunch)
+├── mac-notch.js        # Measures the real MacBook notch so the Dynamic Pill wraps around it
+├── win-taskbar.js      # Windows taskbar thumbnail buttons (Previous / Play-Pause / Next) and jump list
 ├── preload.js          # Secure Context Bridge exposing typed lumen API to renderer
 ├── package.json        # Dependencies & electron-builder installer configuration
 ├── README.md           # Documentation & beginner guide
+├── build/              # App icons (icon.icns / icon.ico / icon.png)
+├── scripts/            # CI smoke tests (Windows, macOS) and the icon generator (scripts/icon)
 ├── docs/               # Official website (GitHub Pages)
 └── src/
     ├── index.html      # HTML structure (Perimeter glow, titlebar, lyrics engine, HUD, settings drawer)
     ├── renderer.js     # Renderer engine (120 FPS delta-time loop, Web Audio FFT, kinetic typography, music services)
     ├── constellation.js# Cosmic Constellation starfield (canvas, audio-reactive)
+    ├── lyric-themes.js # Lyric theme host: themes register themselves and draw their own scene
+    ├── themes/         # LUMEN 4.1 lyric themes (one .js scene + one .css per theme)
     ├── chameleon.js    # Album-art palette extraction + smooth color morphing
-    ├── pill.js         # Dynamic Pill mini player (notch / top-center)
+    ├── pill.js         # Dynamic Pill mini player (notch island / top-center capsule)
     ├── pill.css        # Dynamic Pill + vinyl artwork styles
     ├── style.css       # Cinema-grade dark theme, 3D golden & cosmic typography, glowing neon borders
+    ├── assets/         # Tray / menu bar icons and taskbar button glyphs
     └── art.svg         # High-resolution vector artwork fallback
 ```
 

@@ -5,7 +5,12 @@ node_modules/
 # Build outputs & installers (compiled on GitHub Actions)
 release/
 dist/
-build/
+build/*
+# app icons used by electron-builder (buildResources)
+!build/icon.icns
+!build/icon.ico
+!build/icon.png
+!build/icon.svg
 
 # Operating System files
 .DS_Store

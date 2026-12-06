@@ -59,8 +59,14 @@ let anchorRefreshAt = 0;
 
 // LUMEN 4.0 modules (each optional: the app keeps working if a script fails to load)
 let constellation = null;
+let themeHost = null; // LUMEN 4.1 lyric themes (src/lyric-themes.js + src/themes/*)
 let colorTween = null;
 let dynamicPill = null;
+let pillDisplayInfo = null; // last display:info (notch size) for the Dynamic Pill
+let pillSawRealTrack = false; // the first real song never triggers the pill's song announcement
+let pillTrackKey = null;      // title + artist the pill last received
+let pillStaleLines = null;    // the previous song's lyricLines while the new song's lyrics load
+let pillStaleKey = "";        // currentTrackKey when that song ended
 let artPalette = null; // { primary, secondary } extracted from the current artwork
 let paletteToken = 0;
 let currentArtSrc = "";
@@ -68,14 +74,133 @@ let lastThemeTargetKey = "";
 let prevChameleonState = null;
 let uiMode = null; // mode currently rendered by setModeUI
 
-// Lyrics Sync Offset nudges (LRC convention: + = lyrics earlier). Clamped to ±10s.
-function adjustLyricOffset(delta) {
-  const current = Number(settings.lyricOffset) || 0;
-  const next = Math.max(-10, Math.min(10, Math.round((current + delta) * 10) / 10));
-  settings.lyricOffset = next; // instant feedback; persisted below
+// ----------------------------------------------------
+// LYRICS SYNC OFFSET (LRC convention: + = lyrics earlier), clamped to ±10s
+// ----------------------------------------------------
+// settings.lyricOffset is the base for every song (e.g. Bluetooth delay, set in Settings).
+// settings.lyricOffsets remembers a correction per song ({ "artist|title": seconds }, least
+// recently used first). Effective offset = base + this song's correction.
+const LYRIC_OFFSET_LIMIT = 10;
+const LYRIC_OFFSETS_MAX = 300;
+const SONG_KEY_MAX = 200;
+let currentSongKey = "";
+let currentSongTitle = "";
+let songIdentityRaw = "";
+let songLyricOffset = 0;
+let effectiveLyricOffset = 0;
+
+function clampOffset(value) {
+  const n = Number(value) || 0;
+  return Math.max(-LYRIC_OFFSET_LIMIT, Math.min(LYRIC_OFFSET_LIMIT, Math.round(n * 10) / 10));
+}
+
+function getLyricOffsetMap() {
+  const map = settings.lyricOffsets;
+  return map && typeof map === "object" && !Array.isArray(map) ? map : {};
+}
+
+// Same song from Spotify, System Media or Music.app -> same key: case, punctuation,
+// "(Official Video)" style suffixes and "A, B" vs "A & B" are ignored
+function normaliseSongPart(text) {
+  return String(text || "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/['’‘`´]/g, "")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
+    .trim();
+}
+
+function makeSongKey(artist, title) {
+  const t = normaliseSongPart(cleanTitleForLyrics(title));
+  if (!t) return "";
+  const a = normaliseSongPart(cleanArtistForLyrics(artist));
+  return `${a}|${t}`.slice(0, SONG_KEY_MAX);
+}
+
+// Recompute the offset the lyric engine uses and every label that shows it
+function refreshLyricOffset() {
+  const base = clampOffset(settings.lyricOffset);
+  const map = getLyricOffsetMap();
+  const song = currentSongKey && typeof map[currentSongKey] === "number" ? clampOffset(map[currentSongKey]) : 0;
+  songLyricOffset = song;
+  effectiveLyricOffset = clampOffset(base + song);
+
+  const effLabel = formatOffset(effectiveLyricOffset);
+  setTextIfChanged("lyricOffsetVal", effLabel);
+  setTextIfChanged("quickOffsetVal", `SYNC ${effLabel}`);
+  setTextIfChanged("lyricBaseOffsetVal", formatOffset(base));
+  setTextIfChanged("lyricSongOffsetVal", formatOffset(song));
+  setTextIfChanged("lyricSongOffsetName", currentSongTitle || "—");
+  const quick = $("quickOffsetVal");
+  if (quick) quick.classList.toggle("has-song-offset", song !== 0);
+  if (dynamicPill) dynamicPill.setOffset(effectiveLyricOffset);
+}
+
+// A new song was identified: apply its remembered correction (and mark it recently used)
+function setSongIdentity(title, artist) {
+  const raw = `${title}\u0000${artist}`;
+  if (raw === songIdentityRaw) return;
+  songIdentityRaw = raw;
+  currentSongKey = makeSongKey(artist, title);
+  currentSongTitle = String(title || "");
+  refreshLyricOffset();
+  const map = getLyricOffsetMap();
+  const keys = Object.keys(map);
+  if (currentSongKey && currentSongKey in map && keys[keys.length - 1] !== currentSongKey) {
+    const next = { ...map };
+    const value = next[currentSongKey];
+    delete next[currentSongKey];
+    next[currentSongKey] = value;
+    settings.lyricOffsets = next;
+    saveSettingsPatch({ lyricOffsets: next }).catch(() => {});
+  }
+}
+
+// Store (or clear, with 0) the current song's correction; keeps the newest 300 songs
+function setSongLyricOffset(seconds) {
+  if (!currentSongKey) return;
+  const value = clampOffset(seconds);
+  const next = { ...getLyricOffsetMap() };
+  delete next[currentSongKey];
+  if (value !== 0) next[currentSongKey] = value;
+  const keys = Object.keys(next);
+  for (let i = 0; i < keys.length - LYRIC_OFFSETS_MAX; i++) delete next[keys[i]];
+  settings.lyricOffsets = next; // instant feedback; persisted below
   lyricRenderKey = "";
-  saveSettingsPatch({ lyricOffset: next });
-  toast(`Lyrics sync ${formatOffset(next)}${next > 0 ? " (earlier)" : next < 0 ? " (later)" : ""}`);
+  refreshLyricOffset();
+  saveSettingsPatch({ lyricOffsets: next }).catch(() => {});
+}
+
+function describeOffset(value) {
+  return `${formatOffset(value)}${value > 0 ? " (earlier)" : value < 0 ? " (later)" : ""}`;
+}
+
+// On-screen nudges (player, Dynamic Pill, [ and ] keys): remembered for this song
+function adjustLyricOffset(delta) {
+  if (!currentSongKey) {
+    adjustBaseLyricOffset(delta);
+    return;
+  }
+  const base = clampOffset(settings.lyricOffset);
+  const target = clampOffset(effectiveLyricOffset + delta);
+  setSongLyricOffset(target - base);
+  toast(`Lyrics sync ${describeOffset(effectiveLyricOffset)} · remembered for this song`);
+}
+
+function resetSongLyricOffset() {
+  if (!currentSongKey) return;
+  setSongLyricOffset(0);
+  toast(`This song's sync correction cleared (${formatOffset(effectiveLyricOffset)})`);
+}
+
+// Settings: the base offset for every song
+function adjustBaseLyricOffset(delta) {
+  const next = clampOffset(clampOffset(settings.lyricOffset) + delta);
+  settings.lyricOffset = next;
+  lyricRenderKey = "";
+  refreshLyricOffset();
+  saveSettingsPatch({ lyricOffset: next }).catch(() => {});
+  toast(`All songs: lyrics sync ${describeOffset(next)}`);
 }
 let controls = { togglePlay: null, nextTrack: null, prevTrack: null };
 
@@ -119,13 +244,91 @@ const demoTracks = [
 // UI HELPERS & TOAST
 // ----------------------------------------------------
 
-function toast(message) {
+// toast(message) or toast(message, { action: { label, onClick }, duration })
+function toast(message, opts) {
   const el = $("toastPill");
   if (!el) return;
-  el.textContent = message;
+  const action = opts && opts.action;
+  el.textContent = message; // also removes a previous action button
+  el.classList.toggle("has-action", !!action);
+  if (action) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "toast-action";
+    btn.textContent = action.label;
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      clearTimeout(el._toastTimeout);
+      el.classList.remove("show", "has-action");
+      releaseToastPointer();
+      action.onClick();
+    });
+    el.append(" ", btn);
+    placeActionToast();
+  }
   el.classList.add("show");
   clearTimeout(el._toastTimeout);
-  el._toastTimeout = setTimeout(() => el.classList.remove("show"), 2800);
+  el._toastTimeout = setTimeout(() => {
+    el.classList.remove("show", "has-action");
+    releaseToastPointer();
+  }, (opts && opts.duration) || (action ? 9000 : 2800));
+}
+
+// An action toast is clickable (its button) for 9 s: keep it clear of the controls docked
+// at the bottom of the window. Pill mode places it under the pill instead (pill.css).
+const ACTION_TOAST_CLEAR_OF = {
+  desktop: ["playerController", "lyricSyncQuick"],
+  "ambient-lock": ["playerController"],
+  everywhere: ["everywhereHud"]
+};
+
+function placeActionToast() {
+  const el = $("toastPill");
+  if (!el || !el.classList.contains("has-action")) return;
+  const ids = ACTION_TOAST_CLEAR_OF[settings.mode || "desktop"];
+  const box = el.offsetParent;
+  if (!ids || !box) return;
+  let top = Infinity;
+  for (const id of ids) {
+    const node = $(id);
+    if (!node) continue;
+    const r = node.getBoundingClientRect();
+    if (r.width && r.height) top = Math.min(top, r.top);
+  }
+  if (!Number.isFinite(top)) return;
+  const bottom = Math.max(30, Math.round(box.getBoundingClientRect().bottom - top + 12));
+  el.style.setProperty("--action-toast-bottom", `${bottom}px`);
+}
+
+// An action toast must be clickable in the click-through Everywhere overlay and in the
+// Dynamic Pill window: take the mouse while the pointer is on its button, give it back after
+let toastHoldsPointer = false;
+let pillPointerInside = false; // the Dynamic Pill's own hover (it owns the mouse while true)
+let everywherePointerIn = null; // Everywhere HUD / settings / clock bar under the pointer
+
+function releaseToastPointer() {
+  if (!toastHoldsPointer) return;
+  toastHoldsPointer = false;
+  const mode = settings.mode || "desktop";
+  // Moving straight from the toast onto the pill (or the Everywhere HUD): it took the mouse
+  if (mode === "pill" && pillPointerInside) return;
+  if (mode === "everywhere" && everywherePointerIn) return;
+  if (mode === "pill" || (mode === "everywhere" && settings.clickThrough)) window.lumen.setIgnoreMouse(true);
+}
+
+// Pointer events (not mouse events) like the pill: Chromium fires every pointer boundary
+// event before the mouse ones, so mixing the two families would reorder enter/leave
+function bindToastPointer() {
+  const el = $("toastPill");
+  if (!el) return;
+  window.addEventListener("resize", placeActionToast); // mode switches resize the window
+  el.addEventListener("pointerenter", () => {
+    const mode = settings.mode || "desktop";
+    if (!el.classList.contains("has-action") || (mode !== "pill" && mode !== "everywhere")) return;
+    toastHoldsPointer = true;
+    window.lumen.setIgnoreMouse(false);
+  });
+  el.addEventListener("pointerleave", releaseToastPointer);
 }
 
 function formatTime(ms) {
@@ -342,6 +545,7 @@ function applyThemeColors() {
   setCssVar("--primary-rgb", colorTween && colorTween.primaryRgb ? colorTween.primaryRgb : hexToRgbString(primary));
   setCssVar("--secondary-rgb", colorTween && colorTween.secondaryRgb ? colorTween.secondaryRgb : hexToRgbString(secondary));
   if (constellation) constellation.setColors(primary, secondary);
+  if (themeHost) themeHost.setColors(primary, secondary);
 }
 
 // Retarget the theme. durationMs: ~180ms for color-picker drags, ~1200ms for song changes.
@@ -428,7 +632,14 @@ function updateNowPlayingUI(title, artist, album, image) {
   setTextIfChanged("hudTitle", title);
   setTextIfChanged("hudArtist", artist);
   setArtwork(image);
-  if (dynamicPill) dynamicPill.setTrack({ title, artist, art: currentArtSrc });
+  if (dynamicPill) {
+    // Only a real song change pops the notch island open: not the first song LUMEN
+    // finds after start-up and not the demo preview's tracks
+    const quiet = demoMode || !pillSawRealTrack;
+    if (!demoMode) pillSawRealTrack = true;
+    dynamicPill.setTrack({ title, artist, art: currentArtSrc, quiet });
+    pillNoteTrack(title, artist);
+  }
 }
 
 // ----------------------------------------------------
@@ -510,6 +721,9 @@ function buildLyricLine(text, styleMode) {
     html = words.map((w, idx) =>
       `<span class="cosmic-word" style="--i:${idx}">${escapeHtml(w)}</span>`
     ).join(" ");
+  } else if (isThemeStyle(styleMode)) {
+    // LUMEN 4.1 lyric themes: <span class="lw <theme>-word" style="--i:n">
+    html = window.LumenLyricThemes.wordsHtml(styleMode, words, escapeHtml);
   } else {
     // Minimalist Gold
     html = `<span class="minimal-line">${escapeHtml(text)}</span>`;
@@ -527,11 +741,18 @@ function buildLyricLine(text, styleMode) {
 // Toggle active/lit classes on the existing word spans (cheap, no innerHTML)
 function applyActiveWord(activeWord, styleMode) {
   const litClass = styleMode === "cinematic" ? "lit" : "active";
+  const marksCurrent = styleMode === "constellation" || isThemeStyle(styleMode);
   for (let i = 0; i < renderedWordEls.length; i++) {
     const el = renderedWordEls[i];
     el.classList.toggle(litClass, i <= activeWord);
-    if (styleMode === "constellation") el.classList.toggle("current", i === activeWord);
+    if (marksCurrent) el.classList.toggle("current", i === activeWord);
   }
+  if (themeHost && themeHost.active) themeHost.word(activeWord);
+}
+
+// A LUMEN 4.1 lyric theme (registered by src/themes/<id>.js), not a built-in style
+function isThemeStyle(styleMode) {
+  return !!(window.LumenLyricThemes && window.LumenLyricThemes.has(styleMode));
 }
 
 function renderCinematicLyrics(progressSec) {
@@ -542,8 +763,8 @@ function renderCinematicLyrics(progressSec) {
     lyricsVersion++;
   }
 
-  // Lyrics Sync Offset (LRC convention: positive = lyrics appear earlier)
-  const t = progressSec + (Number(settings.lyricOffset) || 0);
+  // Lyrics Sync Offset (LRC convention: positive = lyrics appear earlier): base + this song
+  const t = progressSec + effectiveLyricOffset;
   const activeIndex = findActiveLineIndex(t);
   const current = lyricLines[activeIndex];
   if (!current) return;
@@ -558,9 +779,16 @@ function renderCinematicLyrics(progressSec) {
     renderedLineRef = current;
     setTextIfChanged("lyricPrev", prev ? prev.text : "");
     setTextIfChanged("lyricNext", next ? next.text : "");
+    // Tap-to-seek targets (a neighbour sharing the current line's timestamp can't be reached)
+    renderedPrevLine = prev && prev.time !== current.time ? prev : null;
+    renderedNextLine = next && next.time !== current.time ? next : null;
+    refreshSeekableLines();
     buildLyricLine(current.text, styleMode);
     renderedActiveWord = -2;
-    if (dynamicPill) dynamicPill.setLyric(current.text);
+    if (themeHost && themeHost.active) {
+      themeHost.line({ text: current.text, index: activeIndex, wordCount: renderedWordEls.length });
+    }
+    if (dynamicPill) dynamicPill.setLyric(current.text, pillLyricMeta(current));
   }
 
   // Active word interpolation (class toggles only when the index changes)
@@ -579,10 +807,9 @@ function renderCinematicLyrics(progressSec) {
   }
 }
 
-// Constellation: wire the sung word (and the two before it) into the starfield
-function refreshConstellationAnchors() {
-  const canvas = $("constellationCanvas");
-  if (!constellation || !canvas) return;
+// Constellation / lyric theme scenes: the sung word (and the two before it), in
+// CSS px relative to the scene canvas
+function wordAnchorsFor(canvas) {
   const base = canvas.getBoundingClientRect();
   const anchors = [];
   const strengths = [1, 0.45, 0.22];
@@ -594,13 +821,128 @@ function refreshConstellationAnchors() {
     anchors.push({
       x: r.left + r.width / 2 - base.left,
       y: r.top + r.height / 2 - base.top,
+      w: r.width,
+      h: r.height,
       strength: strengths[k]
     });
   }
-  constellation.setAnchors(anchors);
+  return anchors;
 }
 
-const LRCLIB_HEADERS = { "Lrclib-Client": "LUMEN/4.0.1 (Ambient Music Companion by Alok Shukla)" };
+function refreshConstellationAnchors() {
+  if (constellationActive && constellation) {
+    const canvas = $("constellationCanvas");
+    if (canvas) constellation.setAnchors(wordAnchorsFor(canvas));
+  }
+  if (themeHost && themeHost.wantsAnchors && themeHost.canvas) {
+    themeHost.setAnchors(wordAnchorsFor(themeHost.canvas));
+  }
+}
+
+// ----------------------------------------------------
+// TAP A LYRIC LINE TO JUMP THERE (LUMEN 4.1)
+// ----------------------------------------------------
+// Every lyric style (Reel 3D, Cinematic, Minimal, Constellation) shows the previous and
+// next line in #lyricPrev / #lyricNext. Clicking one seeks the song to that line's start:
+// lyric time = playback + offset, so the seek target is line.time - offset.
+
+let renderedPrevLine = null;
+let renderedNextLine = null;
+let lyricsSynced = false; // estimated (unsynced) timings must never move the real player
+let seekSettleUntil = 0; // polls that started before this don't override a fresh seek
+let progressSyncCount = 0; // bumped whenever a poll writes the playback position
+let seekRequestId = 0;
+const LYRIC_SEEK_LEAD_MS = 2; // land just inside the line, never a hair before it
+const SEEK_SETTLE_MS = { spotify: 1500, "apple-music": 700, universal: 1600 };
+
+function setLyricsSynced(value) {
+  if (lyricsSynced === value) return;
+  lyricsSynced = value;
+  refreshSeekableLines();
+}
+
+// Class toggles happen on line changes only (never per frame)
+function refreshSeekableLines() {
+  const prevEl = $("lyricPrev");
+  const nextEl = $("lyricNext");
+  if (prevEl) prevEl.classList.toggle("seekable", lyricsSynced && !!renderedPrevLine);
+  if (nextEl) nextEl.classList.toggle("seekable", lyricsSynced && !!renderedNextLine);
+}
+
+// Clicks reach the lyrics in Desktop and Ambient Lock, and in Everywhere without
+// click-through. Never in the Dynamic Pill (it only shows the current line).
+function lyricClicksReachPage() {
+  const mode = settings.mode || "desktop";
+  if (mode === "pill") return false;
+  if (mode === "everywhere" && settings.clickThrough) return false;
+  return true;
+}
+
+function syncLyricSeekAffordance() {
+  document.body.classList.toggle("lyrics-seekable", lyricClicksReachPage());
+}
+
+function seekToLyricLine(line) {
+  if (!line || !lyricsSynced || !lyricClicksReachPage()) return Promise.resolve(false);
+  const targetMs = Math.round((line.time - effectiveLyricOffset) * 1000) + LYRIC_SEEK_LEAD_MS;
+  return seekPlayback(Math.max(0, targetMs));
+}
+
+// Seek whichever player is active. The local clock moves at once (optimistic) so the
+// lyrics jump immediately and the next poll corrects it; a refused seek puts it back.
+async function seekPlayback(targetMs) {
+  let target = Math.max(0, Math.round(Number(targetMs) || 0));
+  if (totalDurationMs > 0) target = Math.min(target, totalDurationMs);
+
+  if (demoMode) {
+    // The demo clock is wall-clock based: move its start so it reads `target` now
+    demoStartTime = Date.now() - target;
+    localProgressMs = target;
+    return true;
+  }
+
+  const service = activeMusicService;
+  const requestId = ++seekRequestId;
+  const before = localProgressMs;
+  const startedAt = performance.now();
+  const syncsAtStart = progressSyncCount;
+  localProgressMs = target;
+  seekSettleUntil = Infinity; // ignore positions from polls that overlap the request
+
+  let result;
+  if (service === "spotify") {
+    result = await runSpotifyAction(() => window.lumen.seekSpotify(target));
+  } else if (service === "apple-music") {
+    try {
+      await window.lumen.controlAppleMusic("seek", target);
+      result = { ok: true };
+    } catch (err) {
+      result = { ok: false, error: "Music.app didn't accept the seek" };
+    }
+  } else {
+    const ok = await window.lumen.controlMedia("seek", target).catch(() => false);
+    result = ok ? { ok: true } : { ok: false, error: "This app doesn't allow seeking from LUMEN" };
+  }
+
+  if (requestId !== seekRequestId) return result.ok; // a newer seek took over
+  if (result.ok) {
+    seekSettleUntil = performance.now() + (SEEK_SETTLE_MS[service] || 1000);
+    return true;
+  }
+
+  seekSettleUntil = 0;
+  // Refused: unless a poll already re-synced (or the song changed), put the clock back
+  if (progressSyncCount === syncsAtStart && activeMusicService === service && !demoMode) {
+    const elapsed = isPlaying ? performance.now() - startedAt : 0;
+    const restored = before + elapsed;
+    localProgressMs = totalDurationMs > 0 ? Math.min(totalDurationMs, restored) : restored;
+  }
+  if (!result.policyHandled) toast(result.error || "Couldn't seek");
+  return false;
+}
+
+// LRCLIB asks clients to identify themselves; the version follows the running app
+const lrclibHeaders = () => ({ "Lrclib-Client": `LUMEN/${appVersion} (Ambient Music Companion by Alok Shukla)` });
 
 // Browser / YouTube titles often carry "(Official Video)" etc. which break lyric matching
 function cleanTitleForLyrics(title) {
@@ -621,7 +963,7 @@ async function lrclibGet(track, artist, album, durationMs) {
   url.searchParams.set("artist_name", artist);
   if (album) url.searchParams.set("album_name", album);
   if (durationMs) url.searchParams.set("duration", String(Math.round(durationMs / 1000)));
-  const res = await fetch(url.toString(), { headers: LRCLIB_HEADERS, signal: AbortSignal.timeout(8000) });
+  const res = await fetch(url.toString(), { headers: lrclibHeaders(), signal: AbortSignal.timeout(8000) });
   if (!res.ok) return null;
   return res.json();
 }
@@ -632,7 +974,7 @@ async function lrclibSearch(track, artist, durationMs) {
   const url = new URL("https://lrclib.net/api/search");
   url.searchParams.set("track_name", track);
   if (artist) url.searchParams.set("artist_name", artist);
-  const res = await fetch(url.toString(), { headers: LRCLIB_HEADERS, signal: AbortSignal.timeout(8000) });
+  const res = await fetch(url.toString(), { headers: lrclibHeaders(), signal: AbortSignal.timeout(8000) });
   if (!res.ok) return null;
   const list = await res.json();
   if (!Array.isArray(list) || list.length === 0) return null;
@@ -658,6 +1000,7 @@ async function fetchLyrics(track, artist, album, durationMs) {
   const cleanTrack = cleanTitleForLyrics(track);
   const cleanArtist = cleanArtistForLyrics(artist);
   let data = null;
+  setLyricsSynced(false); // the previous song's lines stay on screen until these arrive
 
   try {
     data = await lrclibGet(cleanTrack, cleanArtist, album, durationMs);
@@ -678,6 +1021,7 @@ async function fetchLyrics(track, artist, album, durationMs) {
 
   if (data && data.syncedLyrics) {
     lyricLines = parseLrc(data.syncedLyrics);
+    setLyricsSynced(lyricLines.length > 0);
     if (sourceLabel) sourceLabel.textContent = "SYNCED LYRICS · LRCLIB";
   } else if (data && data.plainLyrics) {
     lyricLines = data.plainLyrics.split(/\r?\n/).filter(Boolean).map((text, i) => ({
@@ -720,17 +1064,29 @@ function updateClock() {
 // SPOTIFY PLAYBACK SYNCHRONIZATION
 // ----------------------------------------------------
 
+// A poll's position is applied unless a seek was sent while (or just before) it ran
+function shouldApplyPolledProgress(pollStartedAt, trackChanged) {
+  return trackChanged || pollStartedAt >= seekSettleUntil;
+}
+
 async function pollSpotify(force = false) {
   try {
+    const pollStartedAt = performance.now();
     const res = await window.lumen.currentSpotify();
     if (activeMusicService !== "spotify") return; // user switched service while this poll ran
 
     if (!res || !res.connected) {
-      updateSpotifyStatusCard(false, res?.error || "Not Connected");
+      // A refused command's notice says the connection works: no longer true
+      if (res && res.errorCode) handleSpotifyPolicyError(res.errorCode, "read");
+      else clearSpotifyPolicyNotice("player");
+      updateSpotifyStatusCard(false, res?.error || "Not Connected", res?.errorCode);
       demoMode = true;
       return;
     }
 
+    // Reads work again. An explanation for a refused play/skip/seek stays: reading
+    // playback says nothing about whether this account may control it
+    clearSpotifyPolicyNotice("read");
     updateSpotifyStatusCard(true, "Connected to Spotify");
 
     if (!res.track) {
@@ -745,18 +1101,22 @@ async function pollSpotify(force = false) {
     totalDurationMs = res.durationMs || 1000;
 
     // Align drift
-    const now = Date.now();
-    lastSyncTime = now;
-    localProgressMs = res.progressMs || 0;
+    const trackKey = `${res.track}|${res.artist}`;
+    const trackChanged = trackKey !== currentTrackKey;
+    if (shouldApplyPolledProgress(pollStartedAt, trackChanged)) {
+      lastSyncTime = Date.now();
+      localProgressMs = res.progressMs || 0;
+      progressSyncCount++;
+    }
 
     // Update UI elements (text/art only when changed)
     updateNowPlayingUI(res.track, res.artist, res.album, res.image);
+    setSongIdentity(res.track, res.artist);
 
     setTextIfChanged("sourceStatusText", isPlaying ? "NOW PLAYING · SPOTIFY" : "PAUSED · SPOTIFY");
     updatePlayPauseIcons(isPlaying);
 
-    const trackKey = `${res.track}|${res.artist}`;
-    if (trackKey !== currentTrackKey || force) {
+    if (trackChanged || force) {
       currentTrackKey = trackKey;
       fetchLyrics(res.track, res.artist, res.album, res.durationMs).catch(() => {});
     }
@@ -767,6 +1127,7 @@ async function pollSpotify(force = false) {
 
 async function pollAppleMusic(force = false) {
   try {
+    const pollStartedAt = performance.now();
     const res = await window.lumen.currentAppleMusic();
     if (activeMusicService !== "apple-music") return;
 
@@ -793,17 +1154,21 @@ async function pollAppleMusic(force = false) {
     isPlaying = !!res.playing;
     totalDurationMs = res.durationMs || 1000;
 
-    const now = Date.now();
-    lastSyncTime = now;
-    localProgressMs = res.progressMs || 0;
+    const trackKey = `${res.track}|${res.artist}`;
+    const trackChanged = trackKey !== currentTrackKey;
+    if (shouldApplyPolledProgress(pollStartedAt, trackChanged)) {
+      lastSyncTime = Date.now();
+      localProgressMs = res.progressMs || 0;
+      progressSyncCount++;
+    }
 
     updateNowPlayingUI(res.track, res.artist, res.album || "Apple Music", res.image || "art.svg");
+    setSongIdentity(res.track, res.artist);
 
     $("sourceStatusText").textContent = isPlaying ? "NOW PLAYING · APPLE MUSIC " : "PAUSED · APPLE MUSIC ";
     updatePlayPauseIcons(isPlaying);
 
-    const trackKey = `${res.track}|${res.artist}`;
-    if (trackKey !== currentTrackKey || force) {
+    if (trackChanged || force) {
       currentTrackKey = trackKey;
       fetchLyrics(res.track, res.artist, res.album, res.durationMs).catch(() => {});
     }
@@ -838,6 +1203,7 @@ function universalNothingPlaying() {
 
 async function pollUniversal(force = false) {
   try {
+    const pollStartedAt = performance.now();
     const res = await window.lumen.currentMedia();
     if (activeMusicService !== "universal") return; // user switched service while this poll ran
 
@@ -871,13 +1237,18 @@ async function pollUniversal(force = false) {
     // authoritative, so LUMEN keeps its own clock running from the start of the song
     const hasTimeline = (res.durationMs || 0) > 0 || (res.progressMs || 0) > 0;
     if (hasTimeline && typeof res.progressMs === "number" && Number.isFinite(res.progressMs)) {
-      localProgressMs = Math.max(0, res.progressMs);
+      if (shouldApplyPolledProgress(pollStartedAt, trackChanged)) {
+        localProgressMs = Math.max(0, res.progressMs);
+        progressSyncCount++;
+      }
     } else if (trackChanged) {
       localProgressMs = 0;
+      progressSyncCount++;
     }
     if (!totalDurationMs) totalDurationMs = Math.max(localProgressMs + 60000, 240000);
 
     updateNowPlayingUI(res.track, res.artist || sourceName, res.album || "", res.image || "art.svg");
+    setSongIdentity(res.track, res.artist || "");
     const label = sourceName.toUpperCase();
     setTextIfChanged("sourceStatusText", isPlaying ? `NOW PLAYING · ${label}` : `PAUSED · ${label}`);
     updatePlayPauseIcons(isPlaying);
@@ -931,6 +1302,18 @@ function setServiceUI(service) {
   }
 }
 
+// Switch the music source (service buttons, the Spotify "Use System Media" action)
+function selectMusicService(service, message) {
+  setServiceUI(service);
+  // Fresh source: drop the previous service's song so the new one is picked up cleanly
+  currentTrackKey = "";
+  demoMode = true;
+  saveSettingsPatch({ musicService: service }).catch(() => {});
+  if (message) toast(message);
+  pollActiveMusic(true);
+  schedulePolling();
+}
+
 // Route a playback action to whichever service is active
 async function serviceControl(action, arg) {
   if (activeMusicService === "apple-music") return window.lumen.controlAppleMusic(action, arg);
@@ -938,21 +1321,161 @@ async function serviceControl(action, arg) {
   return null;
 }
 
-function updateSpotifyStatusCard(connected, message) {
+function updateSpotifyStatusCard(connected, message, errorCode) {
   const card = $("spotifyStatusCard");
   const title = $("spotifyStatusTitle");
   const sub = $("spotifyStatusSubtitle");
 
   if (!card || !title) return;
-  if (connected) {
-    card.classList.remove("disconnected");
-    title.textContent = "Spotify Connected ✓";
-    sub.textContent = "Live playback synchronized";
+  const policy = errorCode && SPOTIFY_POLICY_COPY[errorCode];
+  let titleText;
+  let subText;
+  const playerCopy = connected && spotifyPolicySource === "player"
+    ? SPOTIFY_POLICY_COPY[spotifyPolicyKey(spotifyPolicyCode, "player")]
+    : null;
+  if (playerCopy && playerCopy.connectedTitle) {
+    // Connected and following playback, but Spotify refuses this account's commands
+    titleText = playerCopy.connectedTitle;
+    subText = playerCopy.connectedSub;
+  } else if (connected) {
+    titleText = "Spotify Connected ✓";
+    subText = "Live playback synchronized";
+  } else if (policy) {
+    titleText = policy.cardTitle;
+    subText = "See below · System Media works with free accounts";
   } else {
-    card.classList.add("disconnected");
-    title.textContent = "Spotify Disconnected";
-    sub.textContent = message || "Paste Client ID and click Connect";
+    titleText = "Spotify Disconnected";
+    subText = message || "Paste Client ID and click Connect";
   }
+  card.classList.toggle("disconnected", !connected);
+  if (title.textContent !== titleText) title.textContent = titleText;
+  if (sub && sub.textContent !== subText) sub.textContent = subText;
+}
+
+// ----------------------------------------------------
+// SPOTIFY 2026 DEVELOPER RULES
+// ----------------------------------------------------
+// Since early 2026 a personal Client ID (Development Mode app) only works when the app's
+// owner has Spotify Premium, for at most 5 registered users, and playback commands (play,
+// pause, skip, seek) are Premium-only for the listener. main.js maps the Web API's 403s to
+// an errorCode; LUMEN explains it once and offers System Media (no setup).
+// Copy is keyed by errorCode, or "errorCode:player" for a refused playback command while
+// reading playback still works.
+
+const SPOTIFY_POLICY_COPY = {
+  "premium-required": {
+    cardTitle: "Spotify Premium required",
+    title: "Spotify now needs Premium for this connection",
+    text: "Since early 2026, Spotify only lets a Client ID connection work when the app's owner has Spotify Premium (and controlling playback from other apps is Premium-only). System Media follows the Spotify app on this computer instead: it works with free accounts and needs no setup.",
+    toast: "Spotify now requires Premium for Client ID connections"
+  },
+  "premium-required:player": {
+    connectedTitle: "Spotify Connected · Lyrics sync only",
+    connectedSub: "Controlling playback needs Spotify Premium · see below",
+    cardTitle: "Spotify Premium required",
+    title: "Controlling playback needs Spotify Premium",
+    text: "Your Spotify connection works: LUMEN follows what's playing and syncs the lyrics. But Spotify only lets Premium accounts play, pause, skip or seek from other apps. Use the Spotify app for that, or switch to System Media: it uses the Spotify app's own media controls on this computer, works with free accounts and needs no setup.",
+    toast: "Controlling playback from LUMEN needs Spotify Premium"
+  },
+  "app-not-allowed": {
+    cardTitle: "Spotify blocked this Client ID",
+    title: "This Client ID isn't allowed for your account",
+    text: "Spotify limits Development Mode apps to their owner (who needs Spotify Premium) plus at most 5 registered users. Add your account under User Management for this app on developer.spotify.com, or use System Media: it works with free accounts and needs no setup.",
+    toast: "Spotify blocked this Client ID for your account"
+  }
+};
+const spotifyPolicyToasted = new Set(); // one toast per explanation per session
+let spotifyPolicyCode = "";
+let spotifyPolicySource = ""; // "read" (polling / sign-in failed) or "player" (a command was refused)
+
+function spotifyPolicyKey(code, source) {
+  const key = `${code}:${source}`;
+  return SPOTIFY_POLICY_COPY[key] ? key : code;
+}
+
+function showSpotifyPolicyNotice(code, source = "read") {
+  const key = spotifyPolicyKey(code, source);
+  const copy = SPOTIFY_POLICY_COPY[key];
+  const box = $("spotifyPolicyNotice");
+  if (!copy || !box) return;
+  spotifyPolicyCode = code;
+  spotifyPolicySource = source;
+  setTextIfChanged("spotifyPolicyTitle", copy.title);
+  setTextIfChanged("spotifyPolicyText", copy.text);
+  box.dataset.code = key;
+  if (box.style.display !== "flex") box.style.display = "flex";
+  // The specific notice replaces the general Premium explainer (one call to action, not two)
+  const general = $("spotifyPremiumBox");
+  if (general) general.style.display = "none";
+}
+
+// clearSpotifyPolicyNotice() clears any notice; with a source, only a notice from there
+function clearSpotifyPolicyNotice(source) {
+  if (!spotifyPolicyCode) return;
+  if (source && spotifyPolicySource !== source) return;
+  spotifyPolicyCode = "";
+  spotifyPolicySource = "";
+  const box = $("spotifyPolicyNotice");
+  if (box) box.style.display = "none";
+  const general = $("spotifyPremiumBox");
+  if (general) general.style.display = "";
+}
+
+// source: "read" when reading playback or signing in failed, "player" when Spotify refused
+// a play/pause/skip/seek command. Returns true when it showed the one-time toast (so
+// callers skip their own message).
+function handleSpotifyPolicyError(code, source = "read") {
+  const key = spotifyPolicyKey(code, source);
+  const copy = SPOTIFY_POLICY_COPY[key];
+  if (!copy) return false;
+  // A refused command never replaces the explanation for a connection that doesn't work
+  if (source === "player" && spotifyPolicyCode && spotifyPolicySource !== "player") return false;
+  showSpotifyPolicyNotice(code, source);
+  if (source === "player") refreshConnectedSpotifyCard();
+  if (spotifyPolicyToasted.has(key)) return false;
+  spotifyPolicyToasted.add(key);
+  toast(copy.toast, {
+    action: { label: "Use System Media (no setup)", onClick: useSystemMediaInstead }
+  });
+  return true;
+}
+
+// The card's connected title depends on a player notice: redraw it when that changes
+function refreshConnectedSpotifyCard() {
+  const card = $("spotifyStatusCard");
+  if (card && !card.classList.contains("disconnected")) updateSpotifyStatusCard(true);
+}
+
+function useSystemMediaInstead() {
+  selectMusicService("universal", "Switched to System Media: no Client ID or Premium needed");
+}
+
+function cleanIpcError(err) {
+  const text = String((err && err.message) || err || "");
+  return text.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+}
+
+// Spotify player IPCs resolve to true, or { ok: false, error, errorCode } (see main.js).
+// Normalised to { ok, error, errorCode, policyHandled }.
+async function runSpotifyAction(call) {
+  let res;
+  try {
+    res = await call();
+  } catch (err) {
+    return { ok: false, error: cleanIpcError(err) || "Spotify didn't accept the command" };
+  }
+  if (res && typeof res === "object" && res.ok === false) {
+    // main.js marks a refused sign-in (token) apart from a refused command (player)
+    const source = res.errorContext === "token" ? "read" : "player";
+    const policyHandled = res.errorCode ? handleSpotifyPolicyError(res.errorCode, source) : false;
+    return { ok: false, error: res.error || "Spotify didn't accept the command", errorCode: res.errorCode || null, policyHandled };
+  }
+  // Spotify accepted a command (e.g. the account got Premium): drop the player notice
+  if (spotifyPolicySource === "player") {
+    clearSpotifyPolicyNotice("player");
+    refreshConnectedSpotifyCard();
+  }
+  return { ok: true };
 }
 
 function updatePlayPauseIcons(playing) {
@@ -971,6 +1494,10 @@ function updatePlayPauseIcons(playing) {
   const vinyl = $("artworkFrame");
   if (vinyl) vinyl.classList.toggle("paused", !playing);
   if (dynamicPill) dynamicPill.setPlaying(!!playing);
+  // Windows taskbar thumbnail: show Pause while playing, Play while paused
+  if (window.lumen && typeof window.lumen.setPlaybackState === "function") {
+    window.lumen.setPlaybackState({ playing: !!playing });
+  }
 }
 
 // ----------------------------------------------------
@@ -996,6 +1523,8 @@ function runDemoProgress() {
     const readyLabel = activeMusicService === "universal" ? "PLAY ANY SONG TO SYNC" : "SPOTIFY READY";
     setTextIfChanged("sourceStatusText", `LUMEN DEMO PREVIEW · ${readyLabel}`);
     lyricLines = currentDemo.lyrics;
+    setLyricsSynced(true);
+    setSongIdentity(currentDemo.track, currentDemo.artist);
     setTextIfChanged("lyricsSourceLabel", "SIGNATURE DEMO · 3D KINETIC ENGINE");
     updatePlayPauseIcons(true);
   } else if (!wasPlaying) {
@@ -1015,7 +1544,183 @@ function runDemoProgress() {
 const BATTERY_FRAME_MS = 1000 / 60;
 const MAX_VISUAL_DT_MS = 100;
 let constellationActive = false;
-let appVersion = "4.0.1";
+let appVersion = "4.1.0";
+
+// ----------------------------------------------------
+// BATTERY-AWARE REFRESH RATE & ADAPTIVE QUALITY (LUMEN 4.1)
+// ----------------------------------------------------
+// frameRateMode "auto": native refresh rate on power, 60 FPS on battery (default)
+//               "max": always native;  "battery": always 60 FPS.
+// In "auto" and "max" the loop also watches its frame intervals: when frames stay slow
+// (median > 22ms over 4s) the starfield and the audio-reactive glow drop to a cheaper
+// mode, and come back after ~10s of smooth frames. A relapse soon after a restore keeps
+// the cheaper mode for the session, so quality never flips back and forth.
+
+const FRAME_RATE_MODES = ["auto", "max", "battery"];
+let onBatteryPower = false;
+let frameCap60 = false; // pace frames to 60 FPS (Battery Saver, or Auto on battery)
+let adaptiveEnabled = true; // frame-time watching (Auto / Maximum)
+
+const ADAPTIVE_WINDOW_MS = 4000; // judge the median over this much continuous time
+const ADAPTIVE_EVAL_MS = 1000; // ...once per second
+const ADAPTIVE_SLOW_MS = 22; // median interval meaning "struggling" (under ~45 FPS)
+const ADAPTIVE_GOOD_MS = 18; // median interval that counts as smooth again (~55+ FPS)
+const ADAPTIVE_RESTORE_MS = 10000; // smooth for this long before effects come back
+const ADAPTIVE_RELAPSE_MS = 60000; // slow again this soon after a restore: keep reduced
+const ADAPTIVE_GAP_MS = 250; // a longer gap is a pause (hidden, suspended), not slowness
+const ADAPTIVE_CAPACITY = 2048; // > 4s of samples at 360Hz
+
+const adaptive = {
+  policyKey: "",
+  degraded: false,
+  locked: false,
+  intervals: new Float32Array(ADAPTIVE_CAPACITY),
+  stamps: new Float64Array(ADAPTIVE_CAPACITY),
+  scratch: new Float32Array(ADAPTIVE_CAPACITY),
+  head: 0,
+  count: 0,
+  windowStart: 0,
+  lastEvalAt: 0,
+  lastRafAt: 0,
+  goodSince: 0,
+  restoredAt: 0,
+  lastMedian: 0
+};
+
+function getFrameRateMode() {
+  return FRAME_RATE_MODES.includes(settings.frameRateMode) ? settings.frameRateMode : "auto";
+}
+
+function resetAdaptiveWindow() {
+  adaptive.head = 0;
+  adaptive.count = 0;
+  adaptive.windowStart = 0;
+  adaptive.lastEvalAt = 0;
+  adaptive.lastRafAt = 0;
+  adaptive.goodSince = 0;
+}
+
+// Settings or power changed: recompute the 60 FPS cap, adaptive watching and quality
+function refreshFrameRatePolicy() {
+  const mode = getFrameRateMode();
+  const cap = mode === "battery" || (mode === "auto" && onBatteryPower);
+  if (cap !== frameCap60) {
+    frameCap60 = cap;
+    lastRenderAt = 0;
+  }
+  adaptiveEnabled = mode !== "battery";
+  const key = `${mode}|${onBatteryPower}`;
+  if (key !== adaptive.policyKey) {
+    // A new mode or power source is a fresh start (also lifts a session lock)
+    adaptive.policyKey = key;
+    adaptive.degraded = false;
+    adaptive.locked = false;
+    adaptive.restoredAt = 0;
+    resetAdaptiveWindow();
+  }
+  applyRenderQuality();
+  updateFrameRateHint();
+}
+
+function applyRenderQuality() {
+  const reduced = adaptiveEnabled && adaptive.degraded;
+  document.body.classList.toggle("reduced-effects", reduced);
+  if (constellation) constellation.setQuality(frameCap60 || reduced ? "battery" : "high");
+  if (themeHost) themeHost.setQuality(frameCap60 || reduced ? "battery" : "high");
+}
+
+function updateFrameRateHint() {
+  const mode = getFrameRateMode();
+  let text;
+  if (mode === "battery") {
+    text = "Battery Saver: always 60 FPS.";
+  } else if (mode === "max") {
+    text = onBatteryPower
+      ? "On battery: still your display's native refresh rate (Maximum)."
+      : "Plugged in: your display's native refresh rate (60 / 120 / 144 / 240Hz).";
+  } else {
+    text = onBatteryPower
+      ? "On battery: 60 FPS. Native refresh rate again when plugged in."
+      : "Plugged in: your display's native refresh rate (60 / 120 / 144 / 240Hz). 60 FPS on battery.";
+  }
+  if (adaptiveEnabled && adaptive.degraded) {
+    text += adaptive.locked
+      ? " Effects reduced for this session: frames were slow."
+      : " Effects reduced while frames are slow.";
+  }
+  setTextIfChanged("frameRateHint", `${text} Lyric timing is frame-rate independent.`);
+}
+
+// Median of the intervals recorded since `cutoff` (no per-frame allocation)
+function adaptiveWindowMedian(cutoff) {
+  const a = adaptive;
+  let n = 0;
+  let idx = a.head;
+  for (let k = 0; k < a.count; k++) {
+    idx = (idx - 1 + ADAPTIVE_CAPACITY) % ADAPTIVE_CAPACITY;
+    if (a.stamps[idx] < cutoff) break;
+    a.scratch[n++] = a.intervals[idx];
+  }
+  if (!n) return 0;
+  const sorted = a.scratch.subarray(0, n).sort();
+  return n % 2 ? sorted[(n - 1) >> 1] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
+}
+
+function setAdaptiveDegraded(on, now) {
+  const a = adaptive;
+  if (on) {
+    if (a.restoredAt && now - a.restoredAt < ADAPTIVE_RELAPSE_MS) a.locked = true;
+    a.degraded = true;
+  } else {
+    a.degraded = false;
+    a.restoredAt = now;
+  }
+  resetAdaptiveWindow(); // judge the new quality on its own frames
+  a.lastRafAt = now;
+  applyRenderQuality();
+  updateFrameRateHint();
+}
+
+function evaluateAdaptiveQuality(now) {
+  const a = adaptive;
+  if (now - a.windowStart < ADAPTIVE_WINDOW_MS) return; // not enough continuous frames yet
+  const median = adaptiveWindowMedian(now - ADAPTIVE_WINDOW_MS);
+  a.lastMedian = median;
+  if (!a.degraded) {
+    if (median > ADAPTIVE_SLOW_MS) setAdaptiveDegraded(true, now);
+  } else if (!a.locked) {
+    if (median < ADAPTIVE_GOOD_MS) {
+      if (!a.goodSince) a.goodSince = now - ADAPTIVE_WINDOW_MS;
+      if (now - a.goodSince >= ADAPTIVE_RESTORE_MS) setAdaptiveDegraded(false, now);
+    } else {
+      a.goodSince = 0;
+    }
+  }
+}
+
+// Called once per rAF callback with the raw (unpaced) frame time
+function trackFrameInterval(now) {
+  const a = adaptive;
+  const prev = a.lastRafAt;
+  a.lastRafAt = now;
+  if (!prev || document.hidden) return;
+  const interval = now - prev;
+  if (interval <= 0 || interval > ADAPTIVE_GAP_MS) {
+    // Hidden, suspended or a one-off stall: start a fresh window, never count it as slow
+    resetAdaptiveWindow();
+    a.lastRafAt = now;
+    return;
+  }
+  if (!a.windowStart) a.windowStart = prev;
+  a.intervals[a.head] = interval;
+  a.stamps[a.head] = now;
+  a.head = (a.head + 1) % ADAPTIVE_CAPACITY;
+  if (a.count < ADAPTIVE_CAPACITY) a.count++;
+  if (now - a.lastEvalAt >= ADAPTIVE_EVAL_MS) {
+    a.lastEvalAt = now;
+    evaluateAdaptiveQuality(now);
+  }
+}
 
 function updateSeekBar(fraction) {
   const seekFill = $("seekFill");
@@ -1042,9 +1747,11 @@ function updateFpsMeter(now) {
 function animationTick(now) {
   animationFrameId = requestAnimationFrame(animationTick);
   if (typeof now !== "number") now = performance.now();
+  if (adaptiveEnabled) trackFrameInterval(now);
 
-  // 60 FPS Battery Saver: pace frames to ~16.7ms even on 120/144/240Hz panels
-  if (settings.frameRateMode === "battery" && lastRenderAt) {
+  // 60 FPS cap (Battery Saver, or Auto on battery): pace frames to ~16.7ms even on
+  // 120/144/240Hz panels
+  if (frameCap60 && lastRenderAt) {
     if (now - lastRenderAt < BATTERY_FRAME_MS - 1.5) return;
     lastRenderAt = Math.max(lastRenderAt + BATTERY_FRAME_MS, now - BATTERY_FRAME_MS);
   } else {
@@ -1059,7 +1766,7 @@ function animationTick(now) {
   updateFpsMeter(now);
 
   // Layout reads first (before any style writes this frame) to avoid forced reflows
-  if (constellationActive && now >= anchorRefreshAt) {
+  if ((constellationActive || (themeHost && themeHost.wantsAnchors)) && now >= anchorRefreshAt) {
     refreshConstellationAnchors();
     anchorRefreshAt = now + 250;
   }
@@ -1100,6 +1807,7 @@ function animationTick(now) {
 
   // Constellation starfield & Dynamic Pill run at full native refresh rate
   if (constellationActive && constellation) constellation.frame(visualDt, audioState, isPlaying);
+  if (themeHost && themeHost.active) themeHost.frame(visualDt, audioState, isPlaying);
   if (dynamicPill && mode === "pill") dynamicPill.frame(visualDt, audioState, isPlaying);
 }
 
@@ -1112,6 +1820,15 @@ function syncConstellationState() {
     if (constellation) constellation.setEnabled(shouldRun);
   }
   document.body.classList.toggle("constellation-on", shouldRun);
+
+  // LUMEN 4.1 lyric theme scenes follow the same rule (never in the Dynamic Pill)
+  if (themeHost) {
+    const mode = settings.mode || "desktop";
+    const wasActive = themeHost.active;
+    themeHost.setMode(mode);
+    themeHost.setStyle(settings.lyricStyle, mode !== "pill");
+    if (themeHost.active !== wasActive) anchorRefreshAt = 0;
+  }
 }
 
 // ----------------------------------------------------
@@ -1230,14 +1947,12 @@ function applySettings(s) {
   document.body.classList.toggle("vinyl-on", vinylOn);
   if (dynamicPill) dynamicPill.setVinyl(vinylOn);
 
-  const offsetLabel = formatOffset(settings.lyricOffset);
-  setTextIfChanged("lyricOffsetVal", offsetLabel);
-  setTextIfChanged("quickOffsetVal", `SYNC ${offsetLabel}`);
-  if (dynamicPill) dynamicPill.setOffset(Number(settings.lyricOffset) || 0);
+  // Lyrics sync: base (all songs) + this song's remembered correction
+  refreshLyricOffset();
 
   const frameRateSelect = $("frameRateSelect");
-  if (frameRateSelect) frameRateSelect.value = settings.frameRateMode === "battery" ? "battery" : "auto";
-  if (constellation) constellation.setQuality(settings.frameRateMode === "battery" ? "battery" : "high");
+  if (frameRateSelect) frameRateSelect.value = getFrameRateMode();
+  refreshFrameRatePolicy();
 
   syncConstellationState();
 
@@ -1320,6 +2035,8 @@ function setModeUI(mode) {
   // Swap only the mode-* class so feature classes (constellation-on, vinyl-on, …) survive
   MODES.forEach((m) => document.body.classList.toggle(`mode-${m}`, m === mode));
   document.body.classList.toggle("notch-active", !!settings.notchStyle);
+  syncLyricSeekAffordance();
+  placeActionToast();
 
   document.querySelectorAll(".mode-switch-btn").forEach(p => p.classList.toggle("active", p.dataset.mode === mode));
   document.querySelectorAll(".mode-card").forEach(c => c.classList.toggle("active", c.dataset.mode === mode));
@@ -1327,19 +2044,21 @@ function setModeUI(mode) {
   syncConstellationState();
 
   if (dynamicPill) {
+    const enteringPill = mode === "pill" && prevMode !== "pill";
+    // Last known notch layout first, so the pill appears in its final shape
+    if (enteringPill && pillDisplayInfo) dynamicPill.setNotch(pillDisplayInfo);
     dynamicPill.setVisible(mode === "pill");
-    if (mode === "pill" && prevMode !== "pill") {
+    if (enteringPill) {
       // Dock around the MacBook notch (or top-center on Windows)
-      window.lumen.getDisplayInfo().then((info) => {
-        if (dynamicPill && info) dynamicPill.setNotch(info);
-      }).catch(() => {});
+      refreshPillDisplayInfo();
       dynamicPill.setTrack({
         title: $("trackTitle")?.textContent || "LUMEN",
         artist: $("hudArtist")?.textContent || "",
-        art: currentArtSrc || "art.svg"
+        art: currentArtSrc || "art.svg",
+        quiet: true
       });
       dynamicPill.setPlaying(isPlaying);
-      if (renderedLineRef) dynamicPill.setLyric(renderedLineRef.text);
+      if (renderedLineRef) dynamicPill.setLyric(renderedLineRef.text, pillLyricMeta(renderedLineRef));
     }
   }
 
@@ -1433,6 +2152,7 @@ function setupEventListeners() {
     $("clickThroughToggle").checked = nextState;
     $("hudClickThroughToggle").textContent = `CLICK-THROUGH: ${nextState ? "ON" : "OFF"}`;
     $("toggleClickThrough").classList.toggle("active", nextState);
+    syncLyricSeekAffordance();
     toast(`Click-Through ${nextState ? "ENABLED (Clicks pass through)" : "DISABLED"}`);
   };
 
@@ -1447,15 +2167,19 @@ function setupEventListeners() {
     $("ambientClockBar")
   ];
 
+  // Pointer events, like the action toast: one event family keeps "leave the old element"
+  // before "enter the new one", so a fast move between them can't end click-through
   interactiveElements.forEach(el => {
     if (!el) return;
-    el.addEventListener("mouseenter", () => {
+    el.addEventListener("pointerenter", () => {
+      everywherePointerIn = el;
       if (settings.mode === "everywhere") {
         window.lumen.setIgnoreMouse(false);
       }
     });
-    el.addEventListener("mouseleave", () => {
-      if (settings.mode === "everywhere" && settings.clickThrough) {
+    el.addEventListener("pointerleave", () => {
+      if (everywherePointerIn === el) everywherePointerIn = null;
+      if (settings.mode === "everywhere" && settings.clickThrough && !toastHoldsPointer) {
         window.lumen.setIgnoreMouse(true);
       }
     });
@@ -1489,14 +2213,25 @@ function setupEventListeners() {
     const el = $(id);
     if (el) el.onclick = fn;
   };
+  // Player nudges are remembered per song; Settings has the base (all songs) and this song
   bindClick("quickOffsetMinus", () => adjustLyricOffset(-0.5));
   bindClick("quickOffsetPlus", () => adjustLyricOffset(0.5));
-  bindClick("lyricOffsetMinus", () => adjustLyricOffset(-0.5));
-  bindClick("lyricOffsetPlus", () => adjustLyricOffset(0.5));
+  bindClick("quickOffsetVal", () => resetSongLyricOffset());
+  bindClick("lyricOffsetMinus", () => adjustBaseLyricOffset(-0.5));
+  bindClick("lyricOffsetPlus", () => adjustBaseLyricOffset(0.5));
   bindClick("lyricOffsetReset", () => {
-    saveSettingsPatch({ lyricOffset: 0 });
-    toast("Lyrics sync offset reset");
+    settings.lyricOffset = 0;
+    refreshLyricOffset();
+    saveSettingsPatch({ lyricOffset: 0 }).catch(() => {});
+    toast("All-songs lyrics sync reset");
   });
+  bindClick("lyricSongOffsetMinus", () => adjustLyricOffset(-0.5));
+  bindClick("lyricSongOffsetPlus", () => adjustLyricOffset(0.5));
+  bindClick("lyricSongOffsetReset", () => resetSongLyricOffset());
+
+  // LUMEN 4.1: tap the previous / next lyric line to jump there
+  bindClick("lyricPrev", () => seekToLyricLine(renderedPrevLine));
+  bindClick("lyricNext", () => seekToLyricLine(renderedNextLine));
 
   // LUMEN 4.0: Vinyl Spin (player button + Lyrics settings toggle)
   bindClick("toggleVinylBtn", () => {
@@ -1520,14 +2255,31 @@ function setupEventListeners() {
   const frameRateSelect = $("frameRateSelect");
   if (frameRateSelect) {
     frameRateSelect.onchange = (e) => {
-      const value = e.target.value === "battery" ? "battery" : "auto";
-      lastRenderAt = 0;
-      saveSettingsPatch({ frameRateMode: value });
-      toast(value === "battery"
-        ? "60 FPS Battery Saver on"
-        : "ProMotion on: running at your display's native refresh rate");
+      const value = FRAME_RATE_MODES.includes(e.target.value) ? e.target.value : "auto";
+      settings.frameRateMode = value; // instant; persisted below
+      refreshFrameRatePolicy();
+      saveSettingsPatch({ frameRateMode: value }).catch(() => {});
+      const messages = {
+        auto: onBatteryPower ? "Auto: 60 FPS while on battery" : "Auto: native refresh rate now, 60 FPS on battery",
+        max: "Maximum: native refresh rate, even on battery",
+        battery: "60 FPS Battery Saver on"
+      };
+      toast(messages[value]);
     };
   }
+
+  // Charger plugged in / unplugged (Auto mode switches between native and 60 FPS)
+  if (window.lumen.onPowerChanged) {
+    window.lumen.onPowerChanged((data) => {
+      onBatteryPower = !!(data && data.onBattery);
+      refreshFrameRatePolicy();
+    });
+  }
+
+  // Never judge frame times across a hidden period
+  document.addEventListener("visibilitychange", resetAdaptiveWindow);
+
+  bindToastPointer();
 
   // Theme Presets
   document.querySelectorAll(".preset-btn").forEach(btn => {
@@ -1602,30 +2354,10 @@ function setupEventListeners() {
   // Seek Bar Interaction
   const seekTrack = $("seekTrack");
   if (seekTrack) {
-    seekTrack.addEventListener("click", async (e) => {
+    seekTrack.addEventListener("click", (e) => {
       const rect = seekTrack.getBoundingClientRect();
       const fraction = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      const targetMs = fraction * totalDurationMs;
-      localProgressMs = targetMs;
-
-      if (activeMusicService === "apple-music") {
-        try {
-          await window.lumen.controlAppleMusic("seek", targetMs);
-        } catch (seekErr) {
-          console.warn("Apple Music seek failed:", seekErr);
-        }
-      } else if (activeMusicService === "universal") {
-        if (!demoMode) {
-          const ok = await serviceControl("seek", targetMs).catch(() => false);
-          if (!ok) toast("This app doesn't allow seeking from LUMEN");
-        }
-      } else if (!demoMode && settings.connected) {
-        try {
-          await window.lumen.seekSpotify(targetMs);
-        } catch (seekErr) {
-          console.warn("Spotify seek failed:", seekErr);
-        }
-      }
+      seekPlayback(fraction * totalDurationMs);
     });
   }
 
@@ -1646,11 +2378,15 @@ function setupEventListeners() {
       if (!ok) toast("The playing app didn't accept the command");
       setTimeout(() => pollActiveMusic(), 600);
     } else if (!demoMode && settings.connected) {
-      try {
-        if (isPlaying) await window.lumen.playSpotify();
-        else await window.lumen.pauseSpotify();
-      } catch (err) {
-        toast(err.message);
+      const wantPlaying = isPlaying;
+      const r = await runSpotifyAction(() => (wantPlaying ? window.lumen.playSpotify() : window.lumen.pauseSpotify()));
+      if (!r.ok) {
+        // Not applied: show the real state again (the next poll confirms it)
+        if (isPlaying === wantPlaying) {
+          isPlaying = !wantPlaying;
+          updatePlayPauseIcons(isPlaying);
+        }
+        if (!r.policyHandled) toast(r.error);
       }
     } else {
       toast(isPlaying ? "Playing demo track" : "Paused");
@@ -1670,12 +2406,9 @@ function setupEventListeners() {
       if (!ok) toast("The playing app didn't accept the command");
       setTimeout(() => pollActiveMusic(), 900);
     } else if (!demoMode && settings.connected) {
-      try {
-        await window.lumen.nextSpotify();
-        setTimeout(() => pollActiveMusic(true), 400);
-      } catch (err) {
-        toast(err.message);
-      }
+      const r = await runSpotifyAction(() => window.lumen.nextSpotify());
+      if (r.ok) setTimeout(() => pollActiveMusic(true), 400);
+      else if (!r.policyHandled) toast(r.error);
     } else {
       activeDemoIndex = (activeDemoIndex + 1) % demoTracks.length;
       demoStartTime = Date.now();
@@ -1696,12 +2429,9 @@ function setupEventListeners() {
       if (!ok) toast("The playing app didn't accept the command");
       setTimeout(() => pollActiveMusic(), 900);
     } else if (!demoMode && settings.connected) {
-      try {
-        await window.lumen.prevSpotify();
-        setTimeout(() => pollActiveMusic(true), 400);
-      } catch (err) {
-        toast(err.message);
-      }
+      const r = await runSpotifyAction(() => window.lumen.prevSpotify());
+      if (r.ok) setTimeout(() => pollActiveMusic(true), 400);
+      else if (!r.policyHandled) toast(r.error);
     } else {
       activeDemoIndex = (activeDemoIndex - 1 + demoTracks.length) % demoTracks.length;
       demoStartTime = Date.now();
@@ -1724,12 +2454,12 @@ function setupEventListeners() {
       toast("Shuffle isn't available for this source — use the player app");
     } else if (!demoMode && settings.connected) {
       const nextShuffle = !currentTrack?.shuffleState;
-      try {
-        await window.lumen.shuffleSpotify(nextShuffle);
+      const r = await runSpotifyAction(() => window.lumen.shuffleSpotify(nextShuffle));
+      if (r.ok) {
         $("ctlShuffle").classList.toggle("active", nextShuffle);
         toast(`Shuffle ${nextShuffle ? "On" : "Off"}`);
-      } catch (err) {
-        toast("Spotify couldn't change shuffle (is a device active?)");
+      } else if (!r.policyHandled) {
+        toast(r.errorCode ? r.error : "Spotify couldn't change shuffle (is a device active?)");
       }
     } else {
       $("ctlShuffle").classList.toggle("active");
@@ -1742,12 +2472,12 @@ function setupEventListeners() {
       toast("Repeat isn't available for this source — use the player app");
     } else if (!demoMode && settings.connected) {
       const nextRepeat = currentTrack?.repeatState === "off" ? "context" : "off";
-      try {
-        await window.lumen.repeatSpotify(nextRepeat);
+      const r = await runSpotifyAction(() => window.lumen.repeatSpotify(nextRepeat));
+      if (r.ok) {
         $("ctlRepeat").classList.toggle("active", nextRepeat !== "off");
         toast(`Repeat ${nextRepeat !== "off" ? "On" : "Off"}`);
-      } catch (err) {
-        toast("Spotify couldn't change repeat (is a device active?)");
+      } else if (!r.policyHandled) {
+        toast(r.errorCode ? r.error : "Spotify couldn't change repeat (is a device active?)");
       }
     } else {
       $("ctlRepeat").classList.toggle("active");
@@ -1767,16 +2497,7 @@ function setupEventListeners() {
   serviceButtons.forEach(([id, service, message]) => {
     const btn = $(id);
     if (!btn) return;
-    btn.onclick = () => {
-      setServiceUI(service);
-      // Fresh source: drop the previous service's song so the new one is picked up cleanly
-      currentTrackKey = "";
-      demoMode = true;
-      saveSettingsPatch({ musicService: service });
-      toast(message);
-      pollActiveMusic(true);
-      schedulePolling();
-    };
+    btn.onclick = () => selectMusicService(service, message);
   });
 
   // Spotify Auth UI
@@ -1798,6 +2519,7 @@ function setupEventListeners() {
   $("btnDisconnectSpotify").onclick = async () => {
     await window.lumen.disconnectSpotify();
     settings.connected = false;
+    clearSpotifyPolicyNotice();
     updateSpotifyStatusCard(false, "Disconnected");
     demoMode = true;
     toast("Spotify disconnected");
@@ -1812,6 +2534,10 @@ function setupEventListeners() {
     e.preventDefault();
     window.lumen.openExternal("https://developer.spotify.com/dashboard");
   };
+
+  // Spotify 2026 rules: one click to the zero-setup source
+  bindClick("spotifyPolicyUseSystem", useSystemMediaInstead);
+  bindClick("spotifyUseSystemMedia", useSystemMediaInstead);
 
   // Auto-Updater UI & Events
   const updateStatusText = $("updateStatusText");
@@ -1904,12 +2630,14 @@ function setupEventListeners() {
   window.lumen.onSpotifyStatus((data) => {
     if (data.connected) {
       settings.connected = true;
+      clearSpotifyPolicyNotice();
       updateSpotifyStatusCard(true, "Spotify connected ✓");
       toast("Spotify connected successfully!");
       pollSpotify(true);
     } else {
-      updateSpotifyStatusCard(false, data.error || "Connection failed");
-      toast(data.error || "Spotify connection failed");
+      updateSpotifyStatusCard(false, data.error || "Connection failed", data.errorCode);
+      const handled = data.errorCode ? handleSpotifyPolicyError(data.errorCode, "read") : false;
+      if (!handled) toast(data.error || "Spotify connection failed");
     }
   });
 
@@ -1917,11 +2645,7 @@ function setupEventListeners() {
   window.lumen.onModeChanged((mode) => {
     setModeUI(mode);
     // Main re-sends the mode after a display change: re-measure the notch for the pill
-    if (mode === "pill" && dynamicPill) {
-      window.lumen.getDisplayInfo().then((info) => {
-        if (dynamicPill && info) dynamicPill.setNotch(info);
-      }).catch(() => {});
-    }
+    if (mode === "pill" && dynamicPill) refreshPillDisplayInfo();
   });
   window.lumen.onToast((msg) => toast(msg));
   window.lumen.onSpotifyTogglePlay(togglePlay);
@@ -2126,8 +2850,90 @@ function onTrialExpired() {
 }
 
 // ----------------------------------------------------
+// DYNAMIC PILL WIRING
+// ----------------------------------------------------
+
+// Notch size / platform from main (measured MacBook notch, else a menu bar guess).
+// Cached so entering the pill can lay it out before the first paint.
+function refreshPillDisplayInfo() {
+  if (!window.lumen || typeof window.lumen.getDisplayInfo !== "function") return Promise.resolve(null);
+  return Promise.resolve()
+    .then(() => window.lumen.getDisplayInfo())
+    .then((info) => {
+      if (!info || typeof info !== "object") return null;
+      pillDisplayInfo = info;
+      if (dynamicPill) dynamicPill.setNotch(info);
+      return info;
+    })
+    .catch(() => null);
+}
+
+// Songs without lyrics get their title as the only "lyric" line. The pill treats
+// that as no lyric: the notch island then stays as slim as the notch.
+// stale: lyricLines still hold the previous song (see pillNoteTrack).
+function pillLyricMeta(line) {
+  const title = $("trackTitle")?.textContent || "";
+  return {
+    fallback: !!line && lyricLines.length === 1 && lyricLines[0] === line && line.time === 0 && line.text === title,
+    stale: pillLyricsStale()
+  };
+}
+
+// A new song keeps the previous song's lyricLines until fetchLyrics replaces them, and
+// as its progress restarts the lyric engine picks one of those old lines again. The
+// pill must not show it under the new title, so it shows the song itself until the
+// new lyrics arrive (the notch island stays slim meanwhile).
+function pillNoteTrack(title, artist) {
+  const key = `${title}\n${artist}`;
+  if (key === pillTrackKey) return;
+  const first = pillTrackKey === null;
+  pillTrackKey = key;
+  if (first) return;
+  pillStaleLines = lyricLines;
+  pillStaleKey = currentTrackKey;
+  // The pollers set currentTrackKey and start the lyric fetch right after this call, in
+  // the same task. Decide once that has happened: a new song whose lyrics are loading
+  // clears the old line at once (the engine may not pick a new line for a while). The
+  // demo swaps lyricLines itself and a mere artist label change fetches nothing: both
+  // keep their line.
+  queueMicrotask(() => {
+    if (pillLyricsStale()) {
+      if (dynamicPill) dynamicPill.setLyric("", { stale: true });
+    } else {
+      pillStaleLines = null;
+    }
+  });
+}
+
+function pillLyricsStale() {
+  if (!pillStaleLines) return false;
+  if (lyricLines !== pillStaleLines) {
+    pillStaleLines = null; // the new song's lyrics (or its title fallback) are in
+    return false;
+  }
+  return currentTrackKey !== pillStaleKey;
+}
+
+// ----------------------------------------------------
 // INITIALIZATION
 // ----------------------------------------------------
+
+// Style picker cards for the LUMEN 4.1 lyric themes (before setupEventListeners binds clicks)
+function renderThemeStyleChoices() {
+  const grid = document.querySelector(".style-choice-grid");
+  if (!grid || !window.LumenLyricThemes) return;
+  for (const theme of window.LumenLyricThemes.list()) {
+    if (grid.querySelector(`[data-style="${theme.id}"]`)) continue;
+    const btn = document.createElement("button");
+    btn.className = `style-choice-btn style-choice-theme theme-choice-${theme.id}`;
+    btn.dataset.style = theme.id;
+    btn.innerHTML =
+      `<span class="style-preview preview-${theme.id}" aria-hidden="true"></span>` +
+      `<span class="btn-name">${escapeHtml(theme.name)} <span class="new-tag">NEW</span></span>` +
+      `<span class="btn-sub">${escapeHtml(theme.tagline)}</span>`;
+    grid.appendChild(btn);
+  }
+}
 
 // Create the optional LUMEN 4.0 modules (each one fails soft)
 function initLumenModules() {
@@ -2142,6 +2948,17 @@ function initLumenModules() {
     constellation = null;
   }
 
+  // LUMEN 4.1 lyric themes: scene host + one style picker card per registered theme
+  try {
+    if (window.LumenLyricThemes) {
+      themeHost = new window.LumenLyricThemes.Host($("themeSceneCanvas"));
+      renderThemeStyleChoices();
+    }
+  } catch (err) {
+    console.warn("Lyric themes unavailable:", err);
+    themeHost = null;
+  }
+
   try {
     const container = $("appContainer");
     if (window.DynamicPill && container) {
@@ -2152,11 +2969,14 @@ function initLumenModules() {
         onOffset: (delta) => adjustLyricOffset(delta),
         onExit: () => switchMode("desktop"),
         onHoverChange: (hovering) => {
+          pillPointerInside = !!hovering;
           // The pill window is click-through except while the pointer is on the pill
           if (settings.mode === "pill") window.lumen.setIgnoreMouse(!hovering);
         }
       });
       dynamicPill.setVisible(false);
+      // Learn the notch size early so the first switch to the pill needs no re-layout
+      refreshPillDisplayInfo();
     }
   } catch (err) {
     console.warn("Dynamic Pill unavailable:", err);
@@ -2193,6 +3013,8 @@ function initLumenModules() {
         appVersion = info.version;
         setTextIfChanged("appVersionLabel", `v${info.version}`);
       }
+      // Battery-aware refresh rate: applied with the settings just below
+      if (typeof info.onBattery === "boolean") onBatteryPower = info.onBattery;
     }
   } catch (err) {
     console.warn("App info unavailable:", err);

@@ -1,7 +1,7 @@
 {
   "name": "lumen-desktop",
-  "version": "4.0.1",
-  "description": "LUMEN 4.0 by Alok Shukla — Cosmic Constellation & 120 FPS ProMotion Edition: Constellation lyrics, Chameleon album-art glow, Dynamic Pill, Universal System Media, Spotify & Apple Music",
+  "version": "4.1.0",
+  "description": "LUMEN 4.1 by Alok Shukla — Lyric Themes Edition: five new lyric themes (Sakura Bloom, Aurora Veil, Firefly Meadow, Bubble Pop, Rainy Window), notch-native Dynamic Pill, tap-to-seek lyrics, Constellation, Chameleon album-art glow, Universal System Media, Spotify & Apple Music",
   "main": "main.js",
   "license": "MIT",
   "author": "Alok Shukla <alokshukla2309@gmail.com>",
@@ -27,7 +27,8 @@
     "appId": "dev.alok.lumen",
     "productName": "LUMEN",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "publish": [
       {
@@ -40,7 +41,9 @@
       "main.js",
       "media-bridge.js",
       "mac-artwork.js",
+      "mac-notch.js",
       "mac-updater.js",
+      "win-taskbar.js",
       "preload.js",
       "src/**/*",
       "package.json"
@@ -49,7 +52,8 @@
       "target": [
         "nsis"
       ],
-      "artifactName": "LUMEN-Setup-${version}.${ext}"
+      "artifactName": "LUMEN-Setup-${version}.${ext}",
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
@@ -59,10 +63,17 @@
     },
     "mac": {
       "target": [
-        "dmg",
-        "zip"
+        {
+          "target": "dmg",
+          "arch": ["universal"]
+        },
+        {
+          "target": "zip",
+          "arch": ["universal"]
+        }
       ],
       "category": "public.app-category.music",
+      "icon": "build/icon.icns",
       "artifactName": "LUMEN-${version}-mac.${ext}",
       "identity": "-",
       "hardenedRuntime": false,
