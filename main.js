@@ -19,6 +19,12 @@ const fs = require("fs");
 const http = require("http");
 const https = require("https");
 const crypto = require("crypto");
+const { createWinTaskbar, parseModeArg } = require("./win-taskbar");
+
+// One LUMEN at a time. Starting it again (Start menu, a jump list entry, a second
+// double-click) hands the command line to the running copy instead.
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) app.quit();
 
 let win = null;
 let tray = null;
@@ -194,6 +200,7 @@ function createWindow() {
   win.once("ready-to-show", () => {
     applyModeToWindow(settings.mode);
     win.show();
+    winTaskbar.attach(win);
   });
 
   win.on("resize", () => {
@@ -320,6 +327,16 @@ function syncTrayMode(mode) {
     console.warn("Tray sync notice:", err.message);
   }
 }
+
+// Windows taskbar: ⏮ ⏯ ⏭ under the thumbnail preview, and a jump list of modes
+const winTaskbar = createWinTaskbar({
+  app,
+  nativeImage,
+  assetsDir: path.join(__dirname, "src", "assets"),
+  send: (channel) => {
+    if (win && !win.isDestroyed()) win.webContents.send(channel);
+  }
+});
 
 // Picking an overlay mode from the tray also brings a hidden (minimized-to-tray) window back
 function setModeFromTray(mode) {
@@ -771,6 +788,11 @@ ipcMain.handle("window:set-ignore-mouse", (_e, ignore) => {
 });
 
 ipcMain.on("window:minimize", () => win && win.minimize());
+
+// The renderer reports play / pause so the taskbar thumbnail shows the right button
+ipcMain.on("playback:state", (_e, state) => {
+  winTaskbar.setPlaying(!!(state && state.playing));
+});
 
 ipcMain.on("window:close", () => {
   if (settings.minimizeToTray && win) {
@@ -1492,8 +1514,40 @@ ipcMain.handle("updater:install", () => {
 // APP LIFECYCLE
 // ----------------------------------------------------
 
+// A second launch: bring LUMEN forward, and switch mode when a jump list entry asked for one
+app.on("second-instance", (_event, argv) => {
+  if (!win || win.isDestroyed()) return;
+  const mode = parseModeArg(argv, VALID_MODES);
+  if (mode) {
+    setModeFromTray(mode);
+    return;
+  }
+  if (settings.mode === "pill") {
+    win.showInactive();
+    return;
+  }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+});
+
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return;
   loadSettings();
+
+  // LUMEN started from a jump list entry: open straight in that mode. A PRO mode
+  // after the trial falls back to desktop with the usual unlock message.
+  const launchMode = parseModeArg(process.argv, VALID_MODES);
+  if (launchMode && launchMode !== settings.mode) {
+    if (canUseProModes()) {
+      settings.mode = launchMode;
+      saveSettings();
+    } else {
+      app.once("browser-window-created", (_e, created) => {
+        created.webContents.once("did-finish-load", () => setMode(launchMode));
+      });
+    }
+  }
 
   // Handle desktop media request for system audio capture
   try {
@@ -1511,6 +1565,7 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
   registerShortcuts();
+  winTaskbar.installJumpList();
 
   // Re-dock Everywhere / Ambient Lock / Dynamic Pill when a monitor is plugged in or
   // out, or its resolution or scaling changes. applyModeToWindow re-sends the mode,

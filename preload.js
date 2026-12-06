@@ -52,6 +52,8 @@ contextBridge.exposeInMainWorld("lumen", {
   onSpotifyTogglePlay: (callback) => ipcRenderer.on("spotify:toggle-play", () => callback()),
   onSpotifyRemoteNext: (callback) => ipcRenderer.on("spotify:remote-next", () => callback()),
   onSpotifyRemotePrev: (callback) => ipcRenderer.on("spotify:remote-prev", () => callback()),
+  // Play / pause state for the Windows taskbar thumbnail buttons
+  setPlaybackState: (state) => ipcRenderer.send("playback:state", state),
 
   // Auto-Updater API
   checkForUpdates: () => ipcRenderer.invoke("updater:check"),

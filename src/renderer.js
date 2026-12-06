@@ -971,6 +971,10 @@ function updatePlayPauseIcons(playing) {
   const vinyl = $("artworkFrame");
   if (vinyl) vinyl.classList.toggle("paused", !playing);
   if (dynamicPill) dynamicPill.setPlaying(!!playing);
+  // Windows taskbar thumbnail: show Pause while playing, Play while paused
+  if (window.lumen && typeof window.lumen.setPlaybackState === "function") {
+    window.lumen.setPlaybackState({ playing: !!playing });
+  }
 }
 
 // ----------------------------------------------------
