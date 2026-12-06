@@ -494,7 +494,8 @@ async function runSmoke() {
     version: app.getVersion(),
     platform: process.platform,
     thumbar: win ? winTaskbar.attach(win) : false,
-    jumpList: winTaskbar.installJumpList()
+    jumpList: winTaskbar.installJumpList(),
+    trayIcon: trayIconInfo
   });
 
   let tone = null;
@@ -770,9 +771,17 @@ function drawFallbackTrayIcon() {
   return nativeImage.createFromBitmap(buf, { width: size, height: size });
 }
 
+let trayIconInfo = null; // reported by smoke mode (CI checks the icon really loaded)
+
 function createTray() {
   try {
     const icon = createTrayIcon();
+    try {
+      const size = icon.getSize();
+      trayIconInfo = { empty: icon.isEmpty(), width: size.width, height: size.height };
+    } catch {
+      trayIconInfo = { empty: icon.isEmpty() };
+    }
     tray = new Tray(icon);
     tray.setToolTip("LUMEN 4.1 by Alok Shukla — Lyric Themes Edition");
 

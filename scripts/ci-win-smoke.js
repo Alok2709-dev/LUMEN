@@ -109,6 +109,9 @@ function launch(args, env) {
     JSON.stringify({ secondInstances: handed, modeAfter: final.modeAfter }));
   record("jump list accepted by Windows", final.jumpList === true, String(final.jumpList));
   record("thumbnail buttons accepted by Windows", final.thumbar === true, String(final.thumbar));
+  const trayIcon = final.trayIcon || null;
+  record("tray icon loads (not blank)", !!trayIcon && trayIcon.empty === false && trayIcon.width >= 16,
+    JSON.stringify(trayIcon));
 
   const media = Array.isArray(final.media) ? final.media : [];
   const helperRan = media.some((m) => m && m.connected === true);

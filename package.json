@@ -27,7 +27,8 @@
     "appId": "dev.alok.lumen",
     "productName": "LUMEN",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "publish": [
       {
@@ -51,7 +52,8 @@
       "target": [
         "nsis"
       ],
-      "artifactName": "LUMEN-Setup-${version}.${ext}"
+      "artifactName": "LUMEN-Setup-${version}.${ext}",
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
@@ -71,6 +73,7 @@
         }
       ],
       "category": "public.app-category.music",
+      "icon": "build/icon.icns",
       "artifactName": "LUMEN-${version}-mac.${ext}",
       "identity": "-",
       "hardenedRuntime": false,

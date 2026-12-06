@@ -57,7 +57,10 @@ jobs:
           echo "App bundle: $APP"
           lipo -archs "$APP/Contents/MacOS/LUMEN"
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleIconFile" "$APP/Contents/Info.plist" || true
+          ICON="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconFile" "$APP/Contents/Info.plist")"
+          echo "Icon file: $ICON"
+          # The bundle must carry LUMEN's Sound Sun icon, not Electron's default
+          cmp "$APP/Contents/Resources/${ICON%.icns}.icns" build/icon.icns && echo "App icon: LUMEN icon.icns"
           cat release/latest-mac.yml
 
       - name: macOS Smoke Tests (real AppKit / AppleScript)
