@@ -19,6 +19,8 @@
   <link rel="stylesheet" href="romanize.css">
   <!-- LUMEN 4.2 — Search & Play (PRO) -->
   <link rel="stylesheet" href="search-palette.css">
+  <!-- LUMEN 4.2 — Lyric card: right-click / C menu -->
+  <link rel="stylesheet" href="lyric-card.css">
 </head>
 <body class="mode-desktop">
   <div class="app-container" id="appContainer">
@@ -494,6 +496,8 @@
               <button class="btn-secondary" id="lyricSongOffsetPlus" title="This song's lyrics appear 0.5s earlier">+0.5s</button>
             </div>
             <p class="setting-hint">Lyrics running late? Press <b>+0.5s</b>. Too early? Press <b>−0.5s</b>. Nudges under the lyrics, in the Dynamic Pill and the <b>[</b> / <b>]</b> keys are remembered for each song and come back the next time it plays (click the SYNC value under the lyrics to clear it). Tip: click the previous or next lyric line to jump there.</p>
+            <!-- LUMEN 4.2 — Lyric card -->
+            <p class="setting-hint">Share a line: right-click the current lyric line (or press <b>C</b>) to copy or save it as a lyric card.</p>
           </div>
 
           <div class="setting-group toggle-row">
@@ -835,6 +839,8 @@
   <script src="romanize.js"></script>
   <!-- LUMEN 4.2 — Search & Play (PRO): Ctrl/⌘+K palette -->
   <script src="search-palette.js"></script>
+  <!-- LUMEN 4.2 — Lyric card (before renderer.js, which wires it up) -->
+  <script src="lyric-card.js"></script>
   <script src="chameleon.js"></script>
   <script src="pill.js"></script>
   <script src="renderer.js"></script>

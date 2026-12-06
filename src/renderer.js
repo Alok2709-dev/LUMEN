@@ -3105,6 +3105,61 @@ try {
 }
 
 // ----------------------------------------------------
+// LUMEN 4.2 — Lyric card (src/lyric-card.js): share the current line as a PNG
+// ----------------------------------------------------
+// Right-click the current lyric line (or press C) for Copy / Save. The card module reads
+// what it needs once, when its menu opens. No card (null) in the Dynamic Pill, before a
+// line is shown, for a song without lyrics (its title stands in for the line) or while a
+// new song's lyrics load (the previous song's line is still on screen).
+function lyricCardSnapshot() {
+  if ((settings.mode || "desktop") === "pill") return null;
+  const line = renderedLineRef;
+  if (!line || !lyricLines.includes(line)) return null;
+  const meta = pillLyricMeta(line);
+  if (meta.fallback || meta.stale) return null;
+  const colors = getTargetColors(); // the theme or the Chameleon palette, never mid-morph
+  return {
+    text: String(line.text || ""),
+    title: $("trackTitle")?.textContent || "",
+    artist: $("hudArtist")?.textContent || "",
+    art: currentArtSrc,
+    primary: colors.primary,
+    secondary: colors.secondary,
+    style: settings.lyricStyle || "reel-3d",
+    romanize: settings.lyricRomanize // Hinglish lyrics, when that setting exists
+  };
+}
+
+function setupLyricCard() {
+  if (!window.LumenLyricCard) return;
+  try {
+    window.LumenLyricCard.init({
+      snapshot: lyricCardSnapshot,
+      toast,
+      copy: (dataUrl) => window.lumen.copyLyricCard(dataUrl),
+      save: (dataUrl, title) => window.lumen.saveLyricCard(dataUrl, title),
+      fetchArtwork: (url) => window.lumen.fetchArtwork(url),
+      canOpen: () => (settings.mode || "desktop") !== "pill" && $("proModal")?.style.display !== "flex",
+      // The click-through Everywhere overlay takes the mouse while the menu is open...
+      holdPointer: () => {
+        if (settings.mode === "everywhere") window.lumen.setIgnoreMouse(false);
+      },
+      // ...and gives it back after, unless the pointer is on the HUD or an action toast
+      releasePointer: () => {
+        if (settings.mode === "everywhere" && settings.clickThrough && !everywherePointerIn && !toastHoldsPointer) {
+          window.lumen.setIgnoreMouse(true);
+        }
+      }
+    });
+  } catch (err) {
+    console.warn("Lyric card unavailable:", err);
+  }
+}
+
+setupLyricCard();
+// ---------------- end LUMEN 4.2 — Lyric card ----------------
+
+// ----------------------------------------------------
 // INITIALIZATION
 // ----------------------------------------------------
 

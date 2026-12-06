@@ -74,5 +74,8 @@ contextBridge.exposeInMainWorld("lumen", {
   searchAppleMusic: (req) => ipcRenderer.invoke("search:apple-music", req),
   searchAppleMusicPlay: (req) => ipcRenderer.invoke("search:apple-music-play", req),
   searchHandoff: (req) => ipcRenderer.invoke("search:handoff", req),
-  onSearchOpen: (callback) => ipcRenderer.on("search:open", () => callback())
+  onSearchOpen: (callback) => ipcRenderer.on("search:open", () => callback()),
+  // LUMEN 4.2 — Lyric card: the PNG (a data:image/png URL) is validated in main
+  copyLyricCard: (dataUrl) => ipcRenderer.invoke("card:copy", dataUrl),
+  saveLyricCard: (dataUrl, title) => ipcRenderer.invoke("card:save", dataUrl, title)
 });

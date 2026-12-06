@@ -45,6 +45,7 @@
       "mac-updater.js",
       "win-taskbar.js",
       "search-service.js",
+      "lyric-card-main.js",
       "preload.js",
       "src/**/*",
       "package.json"

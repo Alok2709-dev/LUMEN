@@ -1875,6 +1875,22 @@ function registerSearchShortcut() {
 }
 
 // ----------------------------------------------------
+// LUMEN 4.2 — Lyric card: copy / save the PNG the renderer drew (lyric-card-main.js)
+// ----------------------------------------------------
+// card:copy (dataUrl) and card:save (dataUrl, title). The data URL is checked before it
+// reaches the clipboard or the disk (PNG signature, ≤ 12 MB, ≤ 2160 x 2700); the title
+// only becomes the dialog's sanitized default name "LUMEN - <title>.png".
+
+require("./lyric-card-main").registerLyricCardIpc({
+  ipcMain,
+  nativeImage,
+  clipboard: require("electron").clipboard,
+  dialog: require("electron").dialog,
+  getWindow: () => win,
+  getDefaultDir: () => app.getPath("pictures")
+});
+
+// ----------------------------------------------------
 // AUTO-UPDATER CONFIGURATION (GitHub Releases)
 // ----------------------------------------------------
 
