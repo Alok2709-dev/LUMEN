@@ -1,0 +1,70 @@
+{
+ "beauty_score": 8,
+ "distinct_from_constellation": true,
+ "findings": [
+  {
+   "id": "F1",
+   "severity": "minor",
+   "kind": "design",
+   "file": "src/themes/sakura.js",
+   "title": "Far-layer petals (46% of the flurry) render as 1-2 px dashes, not petals",
+   "evidence": "Zoom /tmp/claude-0/-home-user/096ea4c9-5708-5131-b786-8fcd3caab52f/scratchpad/v41-theme-review-sakura/shots/flecks-1x-zoom.png (3x crop of shots/seq-0.png, desktop 1x): the far petals show up as thin horizontal or diagonal strokes ('—', '/') that look like dust or rain. Cause: LAYER_SIZE_MIN/MAX[0] = 5..8 px, flip squash clamped only to |fx| >= 0.24 (line 1240), fy 0.72..1.0. That makes a far petal about 1.2-2 px wide. LAYER_SHARE[0] = 0.46, so almost half the population looks like this at 1x. That is a big part of why the desktop sky reads as 'flecks' instead of blossoms.",
+   "fix": "For L===0, clamp |fx| to at least 0.55 and slow the flip (flipF *= 0.4 when L===0 in initPetal). Raise LAYER_SIZE_MIN[0] to about 6.5. Alternatively, dim edge-on far petals much harder (a *= fx*fx for L===0) so the dash phase is never visible."
+  },
+  {
+   "id": "F2",
+   "severity": "minor",
+   "kind": "design",
+   "file": "src/themes/sakura.js",
+   "title": "Near petals (the biggest, most visible) lose the sakura notch: grey eggs at 1x, jaggy at 2x",
+   "evidence": "/tmp/claude-0/-home-user/096ea4c9-5708-5131-b786-8fcd3caab52f/scratchpad/v41-theme-review-sakura/shots/near-petals-1x.png shows 6 near petals from shots/amb-1080.png at 4x: soft ovals with no notch, several of them lavender-grey. /tmp/claude-0/-home-user/096ea4c9-5708-5131-b786-8fcd3caab52f/scratchpad/v41-theme-review-sakura/shots/petals-2x-zoom.png (crop of lab/desktop-2x-b.png) shows a near petal with stair-stepped edges next to a crisp, notched mid petal. Cause: buildSprites uses sizes [9*dpr, 26*dpr, 9*dpr] (line 754), but near petals are drawn at 18-26 CSS px, a 2-2.9x bilinear upscale. paintPetal also skips the sheen, rim and crease for S < 16 (line 210), so at 1x the near sprite has no shading at all.",
+   "fix": "Build the near sprite at about 16*dpr and get the softness inside the sprite instead of from upscaling. Before the main fill, fill the petal path two more times at scale 1.1 and 1.2 with alpha 0.25 and 0.1 (a feathered edge). Or paint at half resolution once and draw it into the final sprite with imageSmoothingQuality = 'high' at build time. This keeps the notch and the depth-of-field look with zero per-frame cost."
+  },
+  {
+   "id": "F3",
+   "severity": "minor",
+   "kind": "accessibility",
+   "file": "src/themes/sakura.css",
+   "title": "Everywhere over bright apps: the sung word barely stands out, and line ends sit outside the mist",
+   "evidence": "/tmp/claude-0/-home-user/096ea4c9-5708-5131-b786-8fcd3caab52f/scratchpad/v41-theme-review-sakura/evc/sheet.png, top panel (same pinned instant; DOM classes printed: 'night' = 'lw sakura-word active current'). 'night' looks the same as 'We trace the' except for the 7% scale: the 22px blush glow disappears on the light mist. Measured glyph fill vs local backdrop in shots/ev-early.png: about 1.7:1 for 'We' and 2.2:1 for 'trace' (the white document behind), and 1.2:1 for the previous line. The mist is radial-gradient(closest-side, plum .40, .28 at 40%, .09 at 72%) on inset -30px 11%, so the outer words of a wide line sit on roughly a 0.1-0.2 plum veil, and readability depends entirely on the soft halo. To be fair, in the same spot it is far more readable than Constellation or Cinematic (both nearly invisible there).",
+   "fix": "Give each line its own veil: .style-sakura .lyric-current::before with inset -0.3em -0.6em, or flatten the falloff to plum .5 up to 55% and .3 at 80%. Add a crisp rim as the first shadow (0 0 2px rgba(var(--sakura-plum),.9)) on Everywhere words. Give .current in Everywhere a blush fill (e.g. #ffcfe0) plus a tighter blush ring (0 0 6px rgba(var(--sakura-blush),.9)) so the progression shows on light backgrounds. Raise the prev/next alpha to 0.9."
+  },
+  {
+   "id": "F4",
+   "severity": "minor",
+   "kind": "performance",
+   "file": "src/themes/sakura.js",
+   "title": "Branch is rasterized twice per mode switch and on every resize, even when its size has not changed",
+   "evidence": "/tmp/claude-0/-home-user/096ea4c9-5708-5131-b786-8fcd3caab52f/scratchpad/v41-theme-review-sakura/modehitch.js counted builds=2 for every desktop<->ambient-lock switch. Scene frames were 24 ms (DPR 1) and 51-101 ms (DPR 2) on those frames, vs 0.2 ms normally. Recording alone costs 7-23 ms in ambient at DPR 2 (eng.js); the rest is deferred raster on the first draw. Code: setMode does `this.resizedAt = this.time - BRANCH_SETTLE_S` (line 629), which forces an immediate build at the old canvas size. resize() then marks the branch dirty again (lines 581-582). buildBranch never checks whether anything changed. At 1080p bw/bh are already capped (640x340 desktop, 820x460 ambient), so the 2 px border change between modes rebuilds an identical bitmap.",
+   "fix": "In buildBranch, compute bw, bh, dpr and big first, and return early if the branch exists and they match the last build (store this.branchDpr and this.branchBig). In setMode, use `this.resizedAt = this.time` like resize() does: draw() already hides the branch in Everywhere, so no immediate rebuild is needed."
+  },
+  {
+   "id": "F5",
+   "severity": "minor",
+   "kind": "design",
+   "file": "src/themes/sakura.js",
+   "title": "Ambient Lock branch runs into the 'TOUCH ANYWHERE OR PRESS ESC TO RETURN' hint on 1440x900",
+   "evidence": "/tmp/claude-0/-home-user/096ea4c9-5708-5131-b786-8fcd3caab52f/scratchpad/v41-theme-review-sakura/shots/amb-hint-zoom.png (crop of lab/ambient-lock.png): a blossom cluster sits on the 'T' of TOUCH. In ambient-lock, bw = min(w*0.5, 820) = 720 px at 1440 wide, while the centred hint starts at about x=580. It is worse at 1280x800. At 1920x1080 it clears (shots/amb-1080.png).",
+   "fix": "In buildBranch for ambient-lock, use bw = Math.min(this.w * 0.5, 820, this.w * 0.5 - 190) so the faded tip stops short of the centred clock block. Or skip clusters with x > w/2 - 200 and y < 170 while growing the limb."
+  },
+  {
+   "id": "F6",
+   "severity": "minor",
+   "kind": "design",
+   "file": "src/themes/sakura.css",
+   "title": "Picker preview petals form a regular polka-dot grid",
+   "evidence": "/tmp/claude-0/-home-user/096ea4c9-5708-5131-b786-8fcd3caab52f/scratchpad/v41-theme-review-sakura/shots/picker-zoom.png: the 64x40 SVG tile with 4 petals repeats into two perfectly regular rows across the 380 px strip. It reads as wallpaper, not as drifting petals. The moon and the corner blossom are lovely.",
+   "fix": "Use one wide, irregular tile (e.g. 190x40 with 9-10 petals of varied size, rotation and opacity at irregular positions). Keep the transform-only loop, but translate by exactly one tile (190px 40px) over about 18 s, so no repetition is visible inside the strip."
+  },
+  {
+   "id": "F7",
+   "severity": "minor",
+   "kind": "design",
+   "file": "src/themes/sakura.js",
+   "title": "The one-word 'blossom opens' moment is muffled by the calm zone",
+   "evidence": "/tmp/claude-0/-home-user/096ea4c9-5708-5131-b786-8fcd3caab52f/scratchpad/v41-theme-review-sakura/shots/oneword-sheet.png (6 frames 250 ms apart around the 'I' line): the CSS ornament reads well, but the five bloom petals show as small dim ovals. bloom() spawns them at about 0.6*r0 from the word centre, where draw() applies the full calm attenuation (mid layer: a *= 1 - 0.42). Together with LAYER_ALPHA 0.8 and the flip dimming, they end up near 0.4 alpha. A one-word line leaves a lot of empty space, so readability does not need this damping.",
+   "fix": "Exempt bloom and release petals from the calm attenuation while grow[i] < 1, or for their first ~0.8 s (e.g. reuse willRest as a 'feature' flag for transient petals). They are already behind the text in z-order."
+  }
+ ],
+ "clean_areas": "I checked these and found them clean. All evidence is in /tmp/claude-0/-home-user/096ea4c9-5708-5131-b786-8fcd3caab52f/scratchpad/v41-theme-review-sakura.\n\n**Test suites**\n- Full e2e: 120/120 (e2e.log).\n- theme-int: 25/25 on the real worktree, and 25/25 on a copy without Sakura (tree-nosakura). That copy's index.html is byte-identical to 0b5c781 after removing the two lines, which confirms the wiring is exactly the two specified lines in the right places.\n- Theme lab (--real-fonts): 13/13 (lab.log).\n- `node --check` passes. The git diff touches only src/index.html and src/themes/sakura.{js,css}. The worktree is clean. The header comment has \"LUMEN 4.1 — Sakura Bloom Lyrics Theme\" and \"LUMEN by Alok Shukla\". No AI model names in the code.\n\n**Performance and memory**\n- PERF @1920x1080: high avg 0.2245 ms, p95 0.4, max 4.0; battery avg 0.139 ms, p95 0.3, max 3.0.\n- Heap growth: -270 KB (high) and +610 KB (battery), against an app baseline of 602 KB.\n- Hot path: no shadowBlur, ctx.filter, timers or listeners; state lives in typed arrays and the PRNG is a number field. The sampling heap profiler over 6000 direct frame() calls shows only short-lived number boxing for canvas API arguments, which any canvas scene has. No arrays, objects or closures are created per frame.\n- Pool bookkeeping stress (eng.js): 24,000 frames with onLine/onWord, quality flips, all modes, resizes 1920->1280->1920, and reduced motion on/off. Counted states matched ambientCount, transientCount and restCount 0 times out of sync; the transient cap of 40 held; max hi was 190 of 200.\n- Colour morphs: setColors every frame rebuilds at most every 150 ms. Rebuild frames cost about 0.5 ms vs 0.2 ms (morph.js); buildTints alone is 0.155 ms.\n\n**Robustness**\n- All motion is scaled by dt (clamped to 50 ms).\n- Width 0 at createScene is handled by building in resize(); DPR 2 sprites rebuild correctly.\n- Reduced motion: scene motion 0.0065 vs 0.0723 normally, and the CSS @media rule turns off the settle, bloom and preview animations.\n- playing=false calms the scene; the Dynamic Pill turns it off; Everywhere is lighter (litRatio 0.0135 vs 0.0565 in desktop, no branch, no resting petals).\n- The canvas (z-index 2) sits under the stage (z-index 5), so petals never cover text or controls.\n\n**CSS scoping**\n- Every selector is scoped. leak.js compared computed styles with themes/sakura.css enabled vs disabled for Reel 3D, Cinematic, Minimal and Constellation in desktop, Everywhere and ambient-lock (lines, words, pseudo-elements, app container, picker previews): 0 differences, and data-lyric-theme is absent for those styles.\n\n**Visuals**\n- Tap-to-seek hover still works: blush pill, pointer cursor, ::before opacity 1, colour 0.8.\n- Kurale (one @import) renders both Latin and Devanagari online (checked with CDP platform fonts). The offline fallback chain is reasonable: Iowan/Palatino, then Kohinoor or Nirmala UI.\n- Long line: a balanced 3-line wrap. One-word line: larger, with a blossom ornament, and looks intentional. The Hindi line looks good.\n- The blue/violet palette is followed: the plum/blue glass and the primary blend in tints 2-3 and the glow.\n- Ambient Lock (branch, hazy moon, plum dusk) is genuinely lovely.\n- The line entrance (petal-like tilt and settle, stagger capped at 385 ms) and the sung-word bloom are elegant. It is clearly different from Constellation: blossom branch, petals, moon and a soft calligraphic serif, instead of stars wired to words in Cormorant italic.\n\n**Not counted as theme problems**\n- At the minimum window (800x560) with the maximum lyric size (68), long lines overflow the stage in every style, Constellation and Reel 3D included (narrow-compare.png). That is a host layout issue.\n- In one frame (shots/seq-5.png) the word 'night' was blank. I could not reproduce it in 171 follow-up frames (vanish.js, vanish2.js), and computed opacity and colour were normal throughout, so it is most likely a headless compositor artefact."
+}

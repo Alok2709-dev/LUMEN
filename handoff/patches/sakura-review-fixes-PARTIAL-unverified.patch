@@ -1,0 +1,791 @@
+diff --git a/src/themes/sakura.css b/src/themes/sakura.css
+index 02cf146..895fbd3 100644
+--- a/src/themes/sakura.css
++++ b/src/themes/sakura.css
+@@ -9,7 +9,9 @@
+    sung words warm to white-pink and the word being sung blooms: it grows a
+    little and glows blush. Each new line settles in word by word like petals
+    coming to rest. The scene (src/themes/sakura.js) draws the petals, the
+-   branch and the bloom behind the sung word.
++   branch and the bloom behind the sung word. In Everywhere every word carries
++   its own small veil of plum night and a crisp dark rim, so the line stays
++   readable over any app or wallpaper.
+ 
+    Scope: every rule is under .cinematic-lyrics-engine.style-sakura,
+    body[data-lyric-theme="sakura"] (only while the scene runs) or the picker
+@@ -154,48 +156,71 @@ body.lyrics-seekable .cinematic-lyrics-engine.style-sakura .lyric-line.seekable:
+ 
+ /* ---------- Everywhere: readable over any wallpaper or app ---------- */
+ 
+-/* a soft dusk mist behind the lyrics (static, below the text) */
++/* a soft dusk mist behind the lyrics (static, below the text): flat in the middle so the
++   ends of a wide line sit on it too */
+ body[data-lyric-theme="sakura"].mode-everywhere .cinematic-lyrics-engine.style-sakura::before {
+   content: "";
+   position: absolute;
+-  inset: -30px 11%;
++  inset: -36px 2%;
+   border-radius: 50%;
+-  background: radial-gradient(closest-side, rgba(var(--sakura-plum), 0.4) 0%, rgba(var(--sakura-plum), 0.28) 40%, rgba(var(--sakura-plum), 0.09) 72%, rgba(var(--sakura-plum), 0) 100%);
++  background: radial-gradient(farthest-side, rgba(var(--sakura-plum), 0.3) 0%, rgba(var(--sakura-plum), 0.24) 55%, rgba(var(--sakura-plum), 0.09) 82%, rgba(var(--sakura-plum), 0) 100%);
+   pointer-events: none;
+   z-index: 0;
+ }
+ 
++/* each word carries its own small veil of night, so every word of any line (wrapped, long,
++   one word) sits on plum, whatever app is behind it. It moves with the word. */
+ body.mode-everywhere .cinematic-lyrics-engine.style-sakura .sakura-word {
+-  color: rgba(236, 224, 250, 0.88);
++  isolation: isolate;
++  color: rgba(222, 206, 248, 0.96);
+   text-shadow:
+-    0 1px 3px rgba(var(--sakura-plum), 0.6),
++    0 0 2px rgba(var(--sakura-plum), 0.9),
++    0 1px 3px rgba(var(--sakura-plum), 0.7),
+     0 0 12px rgba(var(--sakura-plum), 0.6),
+-    0 0 28px rgba(var(--sakura-plum), 0.4);
++    0 0 26px rgba(var(--sakura-plum), 0.42);
++}
++
++body.mode-everywhere .cinematic-lyrics-engine.style-sakura .sakura-word::before {
++  content: "";
++  position: absolute;
++  inset: -0.08em -0.62em -0.14em;
++  background: radial-gradient(farthest-side, rgba(var(--sakura-plum), 0.4) 0%, rgba(var(--sakura-plum), 0.32) 42%, rgba(var(--sakura-plum), 0.12) 76%, rgba(var(--sakura-plum), 0) 100%);
++  z-index: -1;
++  pointer-events: none;
++}
++
++body.mode-everywhere .cinematic-lyrics-engine.style-sakura .sakura-word:only-child::before {
++  inset: -0.2em -1.2em -0.3em;
+ }
+ 
+ body.mode-everywhere .cinematic-lyrics-engine.style-sakura .sakura-word.active {
+-  color: #fff4f8;
++  color: #fff6fa;
+   text-shadow:
+-    0 1px 2px rgba(var(--sakura-plum), 0.8),
++    0 0 2px rgba(var(--sakura-plum), 0.95),
++    0 1px 3px rgba(var(--sakura-plum), 0.75),
+     0 0 12px rgba(var(--sakura-plum), 0.6),
+-    0 0 24px rgba(var(--sakura-blush), 0.35);
++    0 0 26px rgba(var(--sakura-blush), 0.3);
+ }
+ 
++/* the sung word blooms blush, with a tight blush ring that shows on light backgrounds too */
+ body.mode-everywhere .cinematic-lyrics-engine.style-sakura .sakura-word.current {
+-  color: #ffffff;
++  color: #ffd0e1;
+   text-shadow:
+-    0 1px 2px rgba(var(--sakura-plum), 0.85),
+-    0 0 10px rgba(var(--sakura-plum), 0.55),
+-    0 0 22px rgba(var(--sakura-blush), 0.75);
++    0 0 2px rgba(var(--sakura-plum), 0.95),
++    0 0 6px rgba(var(--sakura-blush), 0.9),
++    0 0 14px rgba(255, 150, 192, 0.6),
++    0 0 26px rgba(var(--sakura-plum), 0.5);
+ }
+ 
+ body.mode-everywhere .cinematic-lyrics-engine.style-sakura .lyric-prev,
+ body.mode-everywhere .cinematic-lyrics-engine.style-sakura .lyric-next {
+-  color: rgba(255, 236, 246, 0.78);
++  color: rgba(255, 236, 246, 0.92);
+   filter: none;
+   text-shadow:
+-    0 1px 2px rgba(var(--sakura-plum), 0.8),
+-    0 0 14px rgba(var(--sakura-plum), 0.6);
++    0 0 2px rgba(var(--sakura-plum), 0.95),
++    0 1px 3px rgba(var(--sakura-plum), 0.8),
++    0 0 10px rgba(var(--sakura-plum), 0.7),
++    0 0 22px rgba(var(--sakura-plum), 0.5);
+ }
+ 
+ /* ---------- the night around the lyrics (only while the scene runs) ---------- */
+@@ -221,18 +246,20 @@ body[data-lyric-theme="sakura"].mode-ambient-lock .app-container {
+     linear-gradient(160deg, #2a1430 0%, #1a0c1e 55%, #120812 100%);
+ }
+ 
+-/* drifting petals: a seamless tile moved by exactly one tile per loop */
++/* drifting petals: one wide, irregular tile (380 x 80, wider and taller than the strip, so
++   no repeat is visible inside it) with near petals a little out of focus, moved by exactly
++   one tile across and two down per loop (seamless) */
+ .style-choice-btn .style-preview.preview-sakura::before {
+   content: "";
+   position: absolute;
+-  left: -64px;
+-  top: -40px;
+-  width: calc(100% + 128px);
+-  height: calc(100% + 80px);
+-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='40' viewBox='0 0 64 40'><defs><path id='p' d='M5 9C3.6 8 1.4 6 1.9 3.6 2.2 1.6 3.5.6 4.3.9 4.7 1.1 4.9 1.6 5 2.3 5.1 1.6 5.3 1.1 5.7.9 6.5.6 7.8 1.6 8.1 3.6 8.6 6 6.4 8 5 9Z'/></defs><use href='%23p' fill='rgb(255,226,236)' fill-opacity='.9' transform='translate(6 6) rotate(-30 5 5)'/><use href='%23p' fill='rgb(255,190,212)' fill-opacity='.85' transform='translate(38 4) scale(.75) rotate(40 5 5)'/><use href='%23p' fill='rgb(255,244,248)' fill-opacity='.7' transform='translate(22 24) scale(.6) rotate(120 5 5)'/><use href='%23p' fill='rgb(255,206,222)' fill-opacity='.8' transform='translate(50 25) scale(.9) rotate(-80 5 5)'/></svg>");
+-  background-size: 64px 40px;
+-  opacity: 0.9;
+-  animation: sakura-preview-drift 7s linear infinite;
++  left: -380px;
++  top: -160px;
++  width: calc(100% + 380px);
++  height: calc(100% + 160px);
++  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='380' height='80' viewBox='0 0 380 80'><defs><path id='p' d='M4.64 9.41C3.79 8.24 1.76 5.9 1.85 3.65 1.94 1.58 3.2.46 4.15.59Q4.78.73 5 1.94 5.22.73 5.85.59C6.8.46 8.06 1.58 8.15 3.65 8.24 5.9 6.21 8.24 5.36 9.41Q5 9.68 4.64 9.41Z'/><filter id='b' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='.45'/></filter></defs><use href='%23p' fill='rgb(255,226,236)' fill-opacity='0.9' transform='translate(12 6) scale(0.95) rotate(-30 5 5)'/><use href='%23p' fill='rgb(255,190,212)' fill-opacity='0.75' transform='translate(47 27) scale(0.6) rotate(50 5 5)'/><use href='%23p' fill='rgb(255,242,247)' fill-opacity='0.64' transform='translate(84 9) scale(0.7) rotate(140 5 5)'/><use href='%23p' fill='rgb(255,198,218)' fill-opacity='0.66' filter='url(%23b)' transform='translate(106 50) scale(1.45) rotate(35 5 5)'/><use href='%23p' fill='rgb(255,206,222)' fill-opacity='0.85' transform='translate(131 22) scale(1.05) rotate(-70 5 5)'/><use href='%23p' fill='rgb(255,236,242)' fill-opacity='0.62' transform='translate(170 60) scale(0.5) rotate(20 5 5)'/><use href='%23p' fill='rgb(255,226,236)' fill-opacity='0.6' transform='translate(178 4) scale(0.55) rotate(95 5 5)'/><use href='%23p' fill='rgb(255,186,208)' fill-opacity='0.8' transform='translate(209 31) scale(0.75) rotate(100 5 5)'/><use href='%23p' fill='rgb(255,220,232)' fill-opacity='0.9' transform='translate(246 8) scale(0.9) rotate(-15 5 5)'/><use href='%23p' fill='rgb(255,244,248)' fill-opacity='0.6' transform='translate(262 56) scale(0.65) rotate(160 5 5)'/><use href='%23p' fill='rgb(255,240,246)' fill-opacity='0.62' transform='translate(289 24) scale(0.5) rotate(75 5 5)'/><use href='%23p' fill='rgb(255,206,224)' fill-opacity='0.62' filter='url(%23b)' transform='translate(306 46) scale(1.35) rotate(-55 5 5)'/><use href='%23p' fill='rgb(255,200,218)' fill-opacity='0.8' transform='translate(331 11) scale(0.8) rotate(-110 5 5)'/><use href='%23p' fill='rgb(255,230,240)' fill-opacity='0.64' transform='translate(356 33) scale(0.45) rotate(30 5 5)'/><use href='%23p' fill='rgb(255,214,228)' fill-opacity='0.7' transform='translate(24 52) scale(0.7) rotate(70 5 5)'/><use href='%23p' fill='rgb(255,232,240)' fill-opacity='0.65' transform='translate(66 64) scale(0.85) rotate(-95 5 5)'/><use href='%23p' fill='rgb(255,196,214)' fill-opacity='0.6' transform='translate(147 44) scale(0.45) rotate(10 5 5)'/><use href='%23p' fill='rgb(255,210,226)' fill-opacity='0.75' transform='translate(226 66) scale(1.0) rotate(125 5 5)'/><use href='%23p' fill='rgb(255,238,244)' fill-opacity='0.64' transform='translate(352 62) scale(0.6) rotate(-40 5 5)'/></svg>");
++  background-size: 380px 80px;
++  opacity: 0.92;
++  animation: sakura-preview-drift 34s linear infinite;
+   pointer-events: none;
+ }
+ 
+@@ -254,7 +281,7 @@ body[data-lyric-theme="sakura"].mode-ambient-lock .app-container {
+ 
+ @keyframes sakura-preview-drift {
+   from { transform: translate3d(0, 0, 0); }
+-  to { transform: translate3d(64px, 40px, 0); }
++  to { transform: translate3d(380px, 160px, 0); }
+ }
+ 
+ @keyframes sakura-preview-sway {
+diff --git a/src/themes/sakura.js b/src/themes/sakura.js
+index 5e15de4..635312e 100644
+--- a/src/themes/sakura.js
++++ b/src/themes/sakura.js
+@@ -10,21 +10,27 @@
+      tints (petal white, pale blush, blush, and a blush blended with the
+      song's primary colour, so Chameleon re-tints the night). They drift
+      diagonally on a soft breeze and tumble in 3D: every petal has a flip
+-     phase that squashes one axis while it spins, so it turns edge-on, shows
++     phase that squashes one axis while it spins, so it turns nearly edge-on, shows
+      its paler back and catches the light again.
+-   - Three depth layers: tiny dim far petals, mid petals, and larger, softer
+-     and faster near petals (a low-res sprite drawn upscaled = a little depth
+-     of field, without any blur filter).
++   - Three depth layers: small dim far petals (they turn slowly and never go
++     fully edge-on, so they stay petals, not specks), mid petals, and larger,
++     softer and faster near petals (their sprite gets a feathered edge once,
++     at build time: a little depth of field without any blur filter). Every
++     sprite is a bit larger than its petals, so drawing only scales down and
++     the notch stays crisp.
+    - Bass swells the breeze into a gentle gust. A new lyric line sends a light
+      flurry from the top. The sung word now and then lets go of 1-3 petals
+      from behind it (word anchors) that float up and away on the breeze, and
+      a soft blush bloom glows behind the word being sung. A one-word line
+-     opens like a blossom: five petals unfold around it and drift off.
++     opens like a blossom: five petals unfold around it and drift off. These
++     featured petals are spared the calm zone for their first moments.
+    - A few petals come to rest along the bottom edge and fade.
+    - A faint moonlit branch with blossoms leans in from the top-left corner,
+-     swaying a little in the gusts, and some petals fall from its blossoms
+-     (pre-rendered once per size; never in Everywhere mode). Ambient Lock adds
+-     a hazy spring moon (oborozuki).
++     swaying a little in the gusts, and some petals fall from its blossoms.
++     It is pre-rendered once per size: a resize or mode change fades it out,
++     repaints it only if its size really changed, and fades it back in. Never
++     in Everywhere mode; in Ambient Lock it stops short of the centred clock.
++     Ambient Lock adds a hazy spring moon (oborozuki).
+    - Everywhere (over the user's apps): fewer, fainter petals, no branch, no
+      resting petals, and a calm area behind the lyrics. Reduced motion: the
+      petals stay where they are and only breathe slowly.
+@@ -38,7 +44,8 @@
+      arrays allocated once and the PRNG is a number field, so a normal frame
+      creates no closures, arrays or objects. Only the throttled rebuilds
+      allocate: tinted sprites when a colour really changes (at most every
+-     150 ms during colour morphs) and the branch once a resize has settled.
++     150 ms during colour morphs) and the branch once a resize or mode change
++     has settled (blossoms are stamped from pre-rendered flower sprites).
+    - Drifting petals scale with canvas area, quality and mode (hard cap 150,
+      pool 200); "battery" keeps about half.
+    - The canvas is cleared to transparent every frame (Everywhere mode is
+@@ -87,12 +94,20 @@
+   const STATE_RETIRE = 4;            // surplus after a quality / mode change: fades out, not replaced
+ 
+   // Depth layers: 0 far, 1 mid, 2 near
+-  const LAYER_SHARE = [0.46, 0.36, 0.18];
+-  const LAYER_SIZE_MIN = [5, 10.5, 18];
+-  const LAYER_SIZE_MAX = [8, 16, 26];
++  const LAYER_SHARE = [0.42, 0.38, 0.2];
++  const LAYER_SIZE_MIN = [6.5, 10.5, 19];
++  const LAYER_SIZE_MAX = [9.5, 16, 28];
+   const LAYER_SPEED = [0.5, 0.8, 1.22];
+-  const LAYER_ALPHA = [0.44, 0.8, 0.84];
++  const LAYER_ALPHA = [0.5, 0.8, 0.86];
+   const LAYER_CALM = [0.25, 0.42, 0.62]; // how much a layer fades behind the lyrics
++  // Narrowest the flip may squash a petal (|cos| of its flip phase). Far petals are only a
++  // few px wide, so they never turn fully edge-on (that read as dashes of dust, not petals).
++  const LAYER_FLIP_MIN = [0.55, 0.34, 0.28];
++  const LAYER_FLIP_RATE = [0.4, 1, 1];
++  // Sprite resolution per layer (CSS px; x dpr). Each sprite is a little larger than the
++  // petals drawn from it, so drawing only ever scales down (crisp notch, no stair-steps).
++  const LAYER_SPRITE = [10, 20, 30];
++  const NEAR_SOFT = 1.25;            // near petals: build-time soft edge (sprite px at 1x)
+ 
+   // Signature palette
+   const BLUSH = [255, 196, 214];     // #ffc4d6
+@@ -171,29 +186,36 @@
+   }
+ 
+   // One sakura petal, pointing up: a narrow rounded claw at the bottom
+-  // (cy + k), the petal widening to soft shoulders in its upper third and the
+-  // small characteristic notch at the tip (cy - 0.8k). Longer than wide.
++  // (cy + k), the petal widening to soft round shoulders in its upper third and
++  // the characteristic cleft at the tip (down to cy - 0.68k), deep enough to
++  // read even on small petals. About 0.7 times as wide as it is long.
+   function petalPath(ctx, cx, cy, k) {
+     ctx.beginPath();
+-    ctx.moveTo(cx - 0.07 * k, cy + 0.98 * k);
+-    ctx.bezierCurveTo(cx - 0.22 * k, cy + 0.72 * k, cx - 0.62 * k, cy + 0.2 * k, cx - 0.6 * k, cy - 0.3 * k);
+-    ctx.bezierCurveTo(cx - 0.58 * k, cy - 0.74 * k, cx - 0.34 * k, cy - 1.0 * k, cx - 0.14 * k, cy - 0.98 * k);
+-    ctx.quadraticCurveTo(cx - 0.05 * k, cy - 0.97 * k, cx, cy - 0.8 * k);
+-    ctx.quadraticCurveTo(cx + 0.05 * k, cy - 0.97 * k, cx + 0.14 * k, cy - 0.98 * k);
+-    ctx.bezierCurveTo(cx + 0.34 * k, cy - 1.0 * k, cx + 0.58 * k, cy - 0.74 * k, cx + 0.6 * k, cy - 0.3 * k);
+-    ctx.bezierCurveTo(cx + 0.62 * k, cy + 0.2 * k, cx + 0.22 * k, cy + 0.72 * k, cx + 0.07 * k, cy + 0.98 * k);
+-    ctx.quadraticCurveTo(cx, cy + 1.04 * k, cx - 0.07 * k, cy + 0.98 * k);
++    ctx.moveTo(cx - 0.08 * k, cy + 0.98 * k);
++    ctx.bezierCurveTo(cx - 0.27 * k, cy + 0.72 * k, cx - 0.72 * k, cy + 0.2 * k, cx - 0.7 * k, cy - 0.3 * k);
++    ctx.bezierCurveTo(cx - 0.68 * k, cy - 0.76 * k, cx - 0.4 * k, cy - 1.01 * k, cx - 0.19 * k, cy - 0.98 * k);
++    ctx.quadraticCurveTo(cx - 0.05 * k, cy - 0.95 * k, cx, cy - 0.68 * k);
++    ctx.quadraticCurveTo(cx + 0.05 * k, cy - 0.95 * k, cx + 0.19 * k, cy - 0.98 * k);
++    ctx.bezierCurveTo(cx + 0.4 * k, cy - 1.01 * k, cx + 0.68 * k, cy - 0.76 * k, cx + 0.7 * k, cy - 0.3 * k);
++    ctx.bezierCurveTo(cx + 0.72 * k, cy + 0.2 * k, cx + 0.27 * k, cy + 0.72 * k, cx + 0.08 * k, cy + 0.98 * k);
++    ctx.quadraticCurveTo(cx, cy + 1.04 * k, cx - 0.08 * k, cy + 0.98 * k);
+     ctx.closePath();
+   }
+ 
+   // Petal sprite: deeper blush at the claw fading to a pale tip, a soft sheen
+   // on one shoulder (curvature) and a faint crease from the notch.
+-  function paintPetal(surface, tip, base) {
++  // soft > 0 (near layer): the petal is painted crisp into `scratch`, then
++  // averaged into the sprite from a few offsets (a build-time blur of radius
++  // `soft` sprite px): a touch of depth of field that keeps the notch.
++  function paintPetal(surface, tip, base, soft, scratch) {
+     if (!surface) return;
++    const out = surface;
++    if (soft > 0 && scratch && scratch.canvas.width === surface.canvas.width) surface = scratch;
++    else soft = 0;
+     const ctx = surface.ctx;
+     const S = surface.canvas.width;
+     const c = S / 2;
+-    const k = S * 0.46;
++    const k = S * (soft > 0 ? 0.43 : 0.46);
+     ctx.setTransform(1, 0, 0, 1, 0, 0);
+     ctx.globalCompositeOperation = "source-over";
+     ctx.globalAlpha = 1;
+@@ -224,11 +246,33 @@
+       ctx.strokeStyle = rgba(mix(base[0], 200, 0.3), mix(base[1], 90, 0.35), mix(base[2], 130, 0.3), 0.18);
+       ctx.lineWidth = Math.max(0.6, S * 0.018);
+       ctx.beginPath();
+-      ctx.moveTo(c, c - 0.72 * k);
++      ctx.moveTo(c, c - 0.62 * k);
+       ctx.quadraticCurveTo(c - 0.04 * k, c + 0.05 * k, c, c + 0.7 * k);
+       ctx.stroke();
+       ctx.globalCompositeOperation = "source-over";
+     }
++
++    if (soft > 0) {
++      // average 1 + 6 + 8 offset copies ("lighter" sums premultiplied colour)
++      const o = out.ctx;
++      o.setTransform(1, 0, 0, 1, 0, 0);
++      o.globalAlpha = 1;
++      o.globalCompositeOperation = "source-over";
++      o.clearRect(0, 0, S, S);
++      o.globalCompositeOperation = "lighter";
++      o.globalAlpha = 1 / 15;
++      o.drawImage(surface.canvas, 0, 0);
++      for (let j = 0; j < 6; j++) {
++        const a = (j * Math.PI) / 3 + 0.3;
++        o.drawImage(surface.canvas, Math.cos(a) * soft * 0.5, Math.sin(a) * soft * 0.5);
++      }
++      for (let j = 0; j < 8; j++) {
++        const a = (j * Math.PI) / 4;
++        o.drawImage(surface.canvas, Math.cos(a) * soft, Math.sin(a) * soft);
++      }
++      o.globalAlpha = 1;
++      o.globalCompositeOperation = "source-over";
++    }
+   }
+ 
+   // Bloom behind the sung word: petal-white core, blush, then the user's hue.
+@@ -283,6 +327,16 @@
+   // BRANCH (pre-rendered once per size)
+   // ----------------------------------------------------
+ 
++  // The branch fades into the night away from its corner: 1 near the top-left
++  // corner, falling to 0 at the far edges of the bw x bh layer (an elliptical
++  // falloff applied per element, so no full-layer mask pass is needed).
++  function branchFade(x, y, bw, bh) {
++    const dx = x / bw;
++    const dy = y / bh;
++    const d = Math.sqrt(dx * dx + dy * dy);
++    return d <= 0.62 ? 1 : d >= 1 ? 0 : 1 - (d - 0.62) / 0.38;
++  }
++
+   // Draws a gnarled, tapering limb and its twigs inside the bw x bh layer and
+   // records blossom clusters (x, y, size) along it.
+   function growLimb(ctx, rng, x, y, heading, len, w0, depth, bw, bh, clusters) {
+@@ -300,6 +354,7 @@
+       const nx = px + Math.cos(a) * step;
+       const ny = py + Math.sin(a) * step;
+       if (nx > bw - 10 || ny > bh - 10 || ny < 18) break;   // stay inside the layer
++      ctx.globalAlpha = branchFade((px + nx) * 0.5, (py + ny) * 0.5, bw, bh);
+       // bark
+       ctx.strokeStyle = "rgba(48,27,44,0.96)";
+       ctx.lineWidth = wd;
+@@ -330,38 +385,58 @@
+     clusters.push(px, py, 0.85 + rng() * 0.45); // every tip blooms
+   }
+ 
+-  function paintFlower(ctx, rng, dpr, x, y, r, open) {
+-    const rot = rng() * Math.PI * 2;
+-    const tone = rng();
+-    const fill = tone < 0.4 ? "rgba(255,240,245,0.9)" : tone < 0.8 ? "rgba(255,214,228,0.88)" : "rgba(255,188,210,0.86)";
++  // One five-petal blossom (radius FLOWER_R CSS px, centred) for stamping onto the branch.
++  const FLOWER_R = 12;
++  const FLOWER_FILLS = ["rgba(255,240,245,0.9)", "rgba(255,214,228,0.88)", "rgba(255,188,210,0.86)"];
++
++  function paintFlowerSprite(surface, dpr, fill) {
++    if (!surface) return;
++    const ctx = surface.ctx;
++    const S = surface.canvas.width;
++    const c = S / 2;
++    const r = FLOWER_R * dpr;
++    ctx.setTransform(1, 0, 0, 1, 0, 0);
++    ctx.clearRect(0, 0, S, S);
+     ctx.fillStyle = fill;
+     for (let j = 0; j < 5; j++) {
+-      const a = rot + (j * Math.PI * 2) / 5;
++      const a = (j * Math.PI * 2) / 5;
+       const ca = Math.cos(a);
+       const sa = Math.sin(a);
+-      const d = r * 0.52 * open;
++      const d = r * 0.52;
+       // petal j points outward along a
+-      ctx.setTransform(dpr * -sa, dpr * ca, dpr * -ca, dpr * -sa, dpr * (x + ca * d), dpr * (y + sa * d));
++      ctx.setTransform(-sa, ca, -ca, -sa, c + ca * d, c + sa * d);
+       petalPath(ctx, 0, 0, r * 0.5);
+       ctx.fill();
+     }
+-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
++    ctx.setTransform(1, 0, 0, 1, 0, 0);
+     // heart + stamens
+     ctx.fillStyle = "rgba(214,96,138,0.85)";
+     ctx.beginPath();
+-    ctx.arc(x, y, Math.max(0.8, r * 0.16), 0, Math.PI * 2);
++    ctx.arc(c, c, r * 0.16, 0, Math.PI * 2);
+     ctx.fill();
+-    if (r > 4) {
+-      ctx.fillStyle = "rgba(255,226,186,0.85)";
+-      for (let j = 0; j < 6; j++) {
+-        const a = rot + j * 1.047 + 0.3;
+-        ctx.beginPath();
+-        ctx.arc(x + Math.cos(a) * r * 0.3, y + Math.sin(a) * r * 0.3, Math.max(0.5, r * 0.06), 0, Math.PI * 2);
+-        ctx.fill();
+-      }
++    ctx.fillStyle = "rgba(255,226,186,0.85)";
++    for (let j = 0; j < 6; j++) {
++      const a = j * 1.047 + 0.3;
++      ctx.beginPath();
++      ctx.arc(c + Math.cos(a) * r * 0.3, c + Math.sin(a) * r * 0.3, r * 0.06, 0, Math.PI * 2);
++      ctx.fill();
+     }
+   }
+ 
++  function stampFlower(ctx, sprites, rng, dpr, x, y, r, open, fade) {
++    const rot = rng() * Math.PI * 2;
++    const tone = rng();
++    const spr = sprites[tone < 0.4 ? 0 : tone < 0.8 ? 1 : 2];
++    if (!spr || fade < 0.01) return;
++    const sc = (r / FLOWER_R) * (0.9 + 0.1 * open) * dpr;
++    const cs = Math.cos(rot) * sc;
++    const sn = Math.sin(rot) * sc;
++    const half = FLOWER_R * 1.2;
++    ctx.globalAlpha = fade;
++    ctx.setTransform(cs, sn, -sn, cs, x * dpr, y * dpr);
++    ctx.drawImage(spr.canvas, -half, -half, half * 2, half * 2);
++  }
++
+   // Paints the branch into a corner layer. Returns the layer box and blossom
+   // cluster centres (petal sources) in CSS px.
+   function paintBranch(surface, bw, bh, dpr, seed, clusterOut) {
+@@ -379,20 +454,31 @@
+     // a second, thinner limb lower down
+     growLimb(ctx, rng, -16, bh * 0.36, 0.36 + rng() * 0.08, bw * 0.5, 5.5 * scale, 1, bw, bh, clusters);
+ 
+-    // blossom clusters: soft glow first, then the flowers
++    // blossom clusters: soft glow first, then the flowers (stamped from three
++    // pre-rendered blossoms: one drawImage each instead of five petal paths)
+     const n = clusters.length / 3;
+     ctx.globalCompositeOperation = "lighter";
+     for (let i = 0; i < n; i++) {
+       const x = clusters[i * 3];
+       const y = clusters[i * 3 + 1];
+       const r = 26 * clusters[i * 3 + 2] * scale;
++      const fade = branchFade(x, y, bw, bh);
++      if (fade < 0.01) continue;
+       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+       g.addColorStop(0, "rgba(255,190,214,0.16)");
+       g.addColorStop(1, "rgba(255,190,214,0)");
++      ctx.globalAlpha = fade;
+       ctx.fillStyle = g;
+       ctx.fillRect(x - r, y - r, r * 2, r * 2);
+     }
+     ctx.globalCompositeOperation = "source-over";
++    const fs = Math.ceil(FLOWER_R * 2.4 * dpr);
++    const flowerSprites = [];
++    for (let t = 0; t < FLOWER_FILLS.length; t++) {
++      const f = createSurface(fs, fs);
++      paintFlowerSprite(f, dpr, FLOWER_FILLS[t]);
++      flowerSprites.push(f);
++    }
+     const fr = 6.5 * scale;
+     let kept = 0;
+     for (let i = 0; i < n; i++) {
+@@ -405,33 +491,31 @@
+         let oy = (rng() - 0.5) * fr * 2.4 * big;
+         const r = fr * (0.7 + rng() * 0.55);
+         if (y + oy - r * 1.1 < 1) oy = 1 + r * 1.1 - y;   // never cut off by the layer's top edge
+-        paintFlower(ctx, rng, dpr, x + ox, y + oy, r, 0.85 + rng() * 0.3);
++        const fx = x + ox;
++        const fy = y + oy;
++        stampFlower(ctx, flowerSprites, rng, dpr, fx, fy, r, 0.85 + rng() * 0.3, branchFade(fx, fy, bw, bh));
+       }
++      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+       // a bud or two
+       const buds = Math.floor(rng() * 2.4);
++      ctx.fillStyle = "rgba(240,140,176,0.8)";
+       for (let b = 0; b < buds; b++) {
+-        ctx.fillStyle = "rgba(240,140,176,0.8)";
++        const bx = x + (rng() - 0.5) * fr * 4;
++        const by = y + (rng() - 0.2) * fr * 3;
++        const rot = rng() * 3;
++        ctx.globalAlpha = branchFade(bx, by, bw, bh);
+         ctx.beginPath();
+-        ctx.ellipse(x + (rng() - 0.5) * fr * 4, y + (rng() - 0.2) * fr * 3, fr * 0.28, fr * 0.4, rng() * 3, 0, Math.PI * 2);
++        ctx.ellipse(bx, by, fr * 0.28, fr * 0.4, rot, 0, Math.PI * 2);
+         ctx.fill();
+       }
+-      if (kept < MAX_CLUSTERS && x > 0 && y > 0) {
++      if (kept < MAX_CLUSTERS && x > 0 && y > 0 && branchFade(x, y, bw, bh) > 0.35) {
+         clusterOut[kept * 2] = x;
+         clusterOut[kept * 2 + 1] = y;
+         kept++;
+       }
+     }
+-
+-    // fade the far edges of the layer into the night (no hard cut-offs)
+-    ctx.globalCompositeOperation = "destination-in";
+-    ctx.setTransform(dpr * bw, 0, 0, dpr * bh, 0, 0);
+-    const mask = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+-    mask.addColorStop(0, "rgba(0,0,0,1)");
+-    mask.addColorStop(0.62, "rgba(0,0,0,1)");
+-    mask.addColorStop(1, "rgba(0,0,0,0)");
+-    ctx.fillStyle = mask;
+-    ctx.fillRect(0, 0, 1, 1);
+-    ctx.globalCompositeOperation = "source-over";
++    for (let t = 0; t < flowerSprites.length; t++) releaseSurface(flowerSprites[t]);
++    ctx.globalAlpha = 1;
+     ctx.setTransform(1, 0, 0, 1, 0, 0);
+     return kept;
+   }
+@@ -481,6 +565,7 @@
+       this.restY = new Float32Array(N);
+       this.restT = new Float32Array(N);
+       this.lazy = new Float32Array(N);     // velocity response time constant (s)
++      this.feat = new Float32Array(N);     // > 0: a featured petal (bloom / released), seconds of calm-zone exemption left
+       this.hi = 0;                         // highest used slot + 1
+       this.ambientCount = 0;
+       this.transientCount = 0;
+@@ -529,20 +614,29 @@
+       this.colorDirty = true;
+       this.lastColorBuild = -10;
+ 
+-      // Sprites: [layer][tint]; far = small, mid = full, near = low-res (soft when upscaled)
++      // Sprites: [layer][tint]; each a little larger than its layer's petals (near = soft edge)
+       this.spr = [[], [], []];
++      this.sprScratch = null;
+       this.sprDpr = 0;
+       this.glow = createSurface(GLOW_PX, GLOW_PX);
+       this.moon = createSurface(MOON_PX, MOON_PX);
+       paintMoon(this.moon);
+ 
+-      // Branch layer
++      // Branch layer: painted once per size; a size / mode change fades the old one out,
++      // repaints only if the layer size really changed, then fades back in.
+       this.branch = null;
+-      this.branchW = 0;
++      this.branchW = 0;                    // size the bitmap was painted at
+       this.branchH = 0;
++      this.branchDpr = 0;
+       this.branchY = 0;
+-      this.branchDirty = false;
+-      this.resizedAt = 0;
++      this.branchA = 0;                    // visibility 0..1
++      this.tbOn = false;                   // wanted layer for the current size + mode
++      this.tbW = 0;
++      this.tbH = 0;
++      this.tbY = 0;
++      this.reqW = -1;                      // last wanted size and when it was first wanted (settle)
++      this.reqH = -1;
++      this.reqAt = 0;
+       this.clusters = new Float32Array(MAX_CLUSTERS * 2);
+       this.clusterCount = 0;
+ 
+@@ -578,8 +672,6 @@
+         this.buildSprites();
+       }
+       if (!(this.lyricY > 0)) this.lyricY = h * (this.mode === "desktop" ? 0.6 : 0.5);
+-      this.branchDirty = true;
+-      this.resizedAt = this.time;
+       this.applyCounts();
+     }
+ 
+@@ -625,8 +717,6 @@
+           this.willRest[i] = 0;
+         }
+       }
+-      this.branchDirty = true;
+-      this.resizedAt = this.time - BRANCH_SETTLE_S;
+       this.applyCounts();
+     }
+ 
+@@ -712,7 +802,7 @@
+       const reduced = !!this.env.reducedMotion;
+ 
+       if (this.colorDirty && this.time - this.lastColorBuild >= COLOR_REBUILD_S) this.buildTints();
+-      if (this.branchDirty && this.time - this.resizedAt >= BRANCH_SETTLE_S) this.buildBranch();
++      this.updateBranch(dt);
+ 
+       this.updateDynamics(dt, audio, !!playing, reduced);
+       this.maintain(reduced);
+@@ -729,10 +819,11 @@
+         for (let t = 0; t < this.spr[L].length; t++) releaseSurface(this.spr[L][t]);
+         this.spr[L].length = 0;
+       }
++      releaseSurface(this.sprScratch);
+       releaseSurface(this.glow);
+       releaseSurface(this.moon);
+       releaseSurface(this.branch);
+-      this.glow = this.moon = this.branch = null;
++      this.sprScratch = this.glow = this.moon = this.branch = null;
+       this.enabled = false;
+       this.w = this.h = 0;
+     }
+@@ -751,12 +842,14 @@
+ 
+     buildSprites() {
+       const dpr = this.dpr;
+-      const sizes = [Math.ceil(9 * dpr), Math.ceil(26 * dpr), Math.ceil(9 * dpr)];
+       for (let L = 0; L < 3; L++) {
++        const S = Math.ceil(LAYER_SPRITE[L] * dpr);
+         for (let t = 0; t < this.spr[L].length; t++) releaseSurface(this.spr[L][t]);
+         this.spr[L].length = 0;
+-        for (let t = 0; t < 4; t++) this.spr[L].push(createSurface(sizes[L], sizes[L]));
++        for (let t = 0; t < 4; t++) this.spr[L].push(createSurface(S, S));
+       }
++      releaseSurface(this.sprScratch);
++      this.sprScratch = createSurface(Math.ceil(LAYER_SPRITE[2] * dpr), Math.ceil(LAYER_SPRITE[2] * dpr));
+       this.sprDpr = dpr;
+       this.buildTints(true);
+     }
+@@ -778,34 +871,76 @@
+         [mix(b2[0], 236, 0.35), mix(b2[1], 128, 0.35), mix(b2[2], 168, 0.35)],
+         [mix(b3[0], 230, 0.25), mix(b3[1], 120, 0.25), mix(b3[2], 160, 0.25)]
+       ];
++      const soft = NEAR_SOFT * this.dpr;
+       for (let L = 0; L < 3; L++) {
+-        for (let t = all ? 0 : 2; t < 4; t++) paintPetal(this.spr[L][t], tips[t], bases[t]);
++        for (let t = all ? 0 : 2; t < 4; t++) paintPetal(this.spr[L][t], tips[t], bases[t], L === 2 ? soft : 0, this.sprScratch);
+       }
+       paintGlow(this.glow, p);
+       this.colorDirty = false;
+       this.lastColorBuild = this.time;
+     }
+ 
+-    buildBranch() {
+-      this.branchDirty = false;
+-      const want = this.mode !== "everywhere" && this.w >= 360 && this.h >= 260;
+-      if (!want) {
+-        releaseSurface(this.branch);
+-        this.branch = null;
+-        this.clusterCount = 0;
+-        return;
++    // The branch layer wanted for the current size and mode (numbers only, no allocation).
++    branchTarget() {
++      const w = this.w;
++      const h = this.h;
++      const mode = this.mode;
++      let bw = 0;
++      let bh = 0;
++      let by = 0;
++      if (mode === "ambient-lock") {
++        // the faded tip stops well short of the centred clock and its "touch anywhere" hint
++        bw = Math.round(Math.min(w * 0.5, 820, w * 0.5 - 190));
++        bh = Math.round(Math.min(h * 0.46, 460));
++      } else if (mode === "desktop") {
++        bw = Math.round(Math.min(w * 0.44, 640));
++        bh = Math.round(Math.min(h * 0.4, 340));
++        by = Math.round(Math.min(56, h * 0.08)); // clear of the title bar
++      }
++      // never over the user's apps (Everywhere) and only where there is room for it
++      this.tbOn = bw >= 220 && bh >= 110 && h >= 260;
++      this.tbW = bw;
++      this.tbH = bh;
++      this.tbY = by;
++    }
++
++    // Fade the branch out when the wanted layer changes, repaint it once the size has
++    // settled (only if the size really changed), then fade it back in.
++    updateBranch(dt) {
++      this.branchTarget();
++      let ready = false;
++      if (this.tbOn) {
++        if (this.tbW !== this.reqW || this.tbH !== this.reqH) {
++          this.reqW = this.tbW;
++          this.reqH = this.tbH;
++          this.reqAt = this.time;
++        }
++        ready = this.branch !== null && this.tbW === this.branchW && this.tbH === this.branchH &&
++          this.dpr === this.branchDpr && this.tbY === this.branchY;
++        if (!ready && this.branchA < 0.03 && this.time - this.reqAt >= BRANCH_SETTLE_S) {
++          this.buildBranch();
++          ready = this.branch !== null;
++        }
+       }
+-      const big = this.mode === "ambient-lock";
+-      const bw = Math.round(Math.min(this.w * (big ? 0.5 : 0.44), big ? 820 : 640));
+-      const bh = Math.round(Math.min(this.h * (big ? 0.46 : 0.4), big ? 460 : 340));
++      const target = ready ? 1 : 0;
++      const tau = target > this.branchA ? 0.8 : 0.16;
++      const a = this.branchA + (target - this.branchA) * (1 - Math.exp(-dt / tau));
++      this.branchA = target === 0 && a < 0.004 ? 0 : a;
++    }
++
++    buildBranch() {
++      const bw = this.tbW;
++      const bh = this.tbH;
+       const dpr = this.dpr;
++      this.branchY = this.tbY;
++      if (this.branch && bw === this.branchW && bh === this.branchH && dpr === this.branchDpr) return; // same bitmap
+       if (!this.branch) this.branch = createSurface(bw * dpr, bh * dpr);
+       if (!this.branch) return;
+       this.branch.canvas.width = Math.round(bw * dpr);
+       this.branch.canvas.height = Math.round(bh * dpr);
+       this.branchW = bw;
+       this.branchH = bh;
+-      this.branchY = this.mode === "desktop" ? Math.min(56, this.h * 0.08) : 0; // clear of the title bar
++      this.branchDpr = dpr;
+       this.clusterCount = paintBranch(this.branch, bw, bh, dpr, this.branchSeed, this.clusters);
+     }
+ 
+@@ -850,13 +985,13 @@
+       this.size[i] = LAYER_SIZE_MIN[L] + (LAYER_SIZE_MAX[L] - LAYER_SIZE_MIN[L]) * this.rand();
+       const r = this.rand();
+       // far petals stay pale; nearer ones carry more blush and the song's hue
+-      this.tint[i] = L === 0 ? (r < 0.6 ? 0 : 1) : L === 1 ? (r < 0.3 ? 0 : r < 0.6 ? 1 : r < 0.85 ? 2 : 3) : (r < 0.2 ? 0 : r < 0.5 ? 1 : r < 0.78 ? 2 : 3);
++      this.tint[i] = L === 0 ? (r < 0.55 ? 0 : 1) : L === 1 ? (r < 0.26 ? 0 : r < 0.58 ? 1 : r < 0.84 ? 2 : 3) : (r < 0.1 ? 0 : r < 0.42 ? 1 : r < 0.74 ? 2 : 3);
+       this.alpha[i] = 0.78 + 0.22 * this.rand();
+       this.spd[i] = 0.85 + 0.3 * this.rand();
+       this.rot[i] = this.rand() * 6.2832;
+       this.spin[i] = (this.rand() - 0.5) * 1.5;
+       this.flip[i] = this.rand() * 6.2832;
+-      this.flipF[i] = (0.8 + 1.7 * this.rand()) * (this.rand() < 0.5 ? -1 : 1);
++      this.flipF[i] = (0.8 + 1.7 * this.rand()) * (this.rand() < 0.5 ? -1 : 1) * LAYER_FLIP_RATE[L];
+       this.wob[i] = this.rand() * 6.2832;
+       this.sw[i] = this.rand() * 6.2832;
+       this.swF[i] = 0.55 + 0.9 * this.rand();
+@@ -871,6 +1006,7 @@
+       this.grow[i] = 1;
+       this.fade[i] = 1;
+       this.lazy[i] = 0.6;
++      this.feat[i] = 0;
+       this.restT[i] = 0;
+       const canRest = st === STATE_DRIFT && L >= 1 && this.mode !== "everywhere";
+       this.willRest[i] = canRest && this.rand() < 0.14 ? 1 : 0;
+@@ -881,7 +1017,7 @@
+     spawnUpwind(i) {
+       const L = this.pickLayer();
+       const r = this.rand();
+-      if (this.branch && this.clusterCount > 0 && L >= 1 && r < 0.22) {
++      if (this.branch && this.branchA > 0.6 && this.clusterCount > 0 && L >= 1 && r < 0.22) {
+         const c = Math.floor(this.rand() * this.clusterCount);
+         this.initPetal(i, L, this.clusters[c * 2] + (this.rand() - 0.5) * 16, this.branchY + this.clusters[c * 2 + 1] + (this.rand() - 0.5) * 10, STATE_DRIFT);
+         this.vx[i] = 0;
+@@ -952,6 +1088,7 @@
+         this.lifeRate[i] = 1 / 0.5;
+         this.grow[i] = 0.3;
+         this.alpha[i] = 1;
++        this.feat[i] = 1.5;
+       }
+     }
+ 
+@@ -972,7 +1109,7 @@
+         const sa = Math.sin(ang);
+         this.initPetal(i, 1, cx + ca * r0 * 0.6, cy + sa * r0 * 0.5, STATE_TRANSIENT);
+         this.tint[i] = j % 2 === 0 ? 2 : 3;
+-        this.size[i] = 15 + this.rand() * 2;
++        this.size[i] = 17 + this.rand() * 2.5;
+         this.rot[i] = ang + 1.5708;     // tip points outward
+         this.spin[i] = (this.rand() - 0.5) * 0.5;
+         this.flip[i] = (this.rand() - 0.5) * 0.4; // face-on first
+@@ -983,7 +1120,8 @@
+         this.life[i] = 0;
+         this.lifeRate[i] = 1 / 0.35;
+         this.grow[i] = 0.3;
+-        this.alpha[i] = 1;
++        this.alpha[i] = 1.2;            // the featured moment: full strength (clamped to 1 in draw)
++        this.feat[i] = 2.2;
+       }
+     }
+ 
+@@ -1030,6 +1168,7 @@
+           const gv = this.grow[i] + dt * 1.4;
+           this.grow[i] = gv > 1 ? 1 : gv;
+         }
++        if (this.feat[i] > 0) this.feat[i] -= dt;
+ 
+         if (st === STATE_REST) {
+           // lying still; slide to a stop, settle flat-ish, then fade
+@@ -1181,12 +1320,12 @@
+       }
+ 
+       // 2) Branch, swaying a little from its corner
+-      if (this.branch && !everywhere) {
++      if (this.branch && this.branchA > 0.004) {
+         let th = 0;
+         if (!reduced && this.quality === "high") th = (0.0035 * Math.sin(t * 0.45) + 0.0022 * Math.sin(t * 0.83 + 1)) * (0.5 + 0.5 * act) + 0.007 * this.gust;
+         const c = Math.cos(th) * dpr;
+         const s = Math.sin(th) * dpr;
+-        ctx.globalAlpha = ambient ? 0.85 : 0.6;
++        ctx.globalAlpha = (ambient ? 0.85 : 0.6) * this.branchA;
+         ctx.setTransform(c, s, -s, c, 0, this.branchY * dpr);
+         ctx.drawImage(this.branch.canvas, 0, 0, this.branchW, this.branchH);
+       }
+@@ -1221,23 +1360,32 @@
+         let calm = LAYER_CALM[L] * calmBase;
+         if (calm > 0.9) calm = 0.9;
+         const la = LAYER_ALPHA[L] * modeAlpha;
++        const fmin = LAYER_FLIP_MIN[L];
++        const fspan = 1 - fmin;
+         for (let i = 0; i < this.hi; i++) {
+           if (this.state[i] === STATE_FREE || this.layer[i] !== L) continue;
+           const x = this.x[i];
+           const y = this.y[i];
+           let a = la * this.alpha[i] * this.life[i] * this.fade[i];
+-          // calm area behind the lyrics
++          // calm area behind the lyrics (petals a sung word just let go of are exempt at first:
++          // they are the moment, and they sit behind the text anyway)
+           const dx = (x - cx) * ihw;
+           const dy = (y - cy) * ihh;
+           const d2 = dx * dx + dy * dy;
+-          if (d2 < 1) a *= 1 - calm * (1 - d2);
++          if (d2 < 1) {
++            let c = calm * (1 - d2);
++            const fe = this.feat[i];
++            if (fe > 0) c *= fe >= 1 ? 0 : 1 - fe;
++            a *= 1 - c;
++          }
+           if (breathe) a *= 0.9 + 0.1 * Math.sin(t * 0.3 + this.wob[i]);
+           const f = this.flip[i];
+           let fx = Math.cos(f);
+           // edge-on petals catch less light; the back face is a touch paler
+           a *= fx >= 0 ? 0.6 + 0.4 * fx : 0.56 - 0.26 * fx;
+           if (a < 0.01) continue;
+-          if (fx > -0.24 && fx < 0.24) fx = fx < 0 ? -0.24 : 0.24; // never a hairline sliver
++          // never thinner than the layer allows (no hairline slivers or dust dashes)
++          fx = fx < 0 ? fx * fspan - fmin : fx * fspan + fmin;
+           const fy = 0.86 + 0.14 * Math.sin(f * 0.5 + this.wob[i]);
+           const r = this.rot[i];
+           const cr = Math.cos(r) * dpr;
