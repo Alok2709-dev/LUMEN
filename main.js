@@ -351,17 +351,21 @@ function applyModeToWindow(mode) {
     win.setIgnoreMouseEvents(false);
   } else if (mode === "pill") {
     // Dynamic Pill: small transparent window docked at the top-center.
-    // macOS: flush with the very top so the pill wraps around the notch / menu bar.
+    // macOS: flush with the very top so the pill wraps around the notch / menu bar,
+    // centred on the measured notch (mac-notch.js) when there is one.
     // Windows: top of the work area so a top-docked taskbar is never covered.
     const top = process.platform === "darwin" ? bounds.y : targetDisplay.workArea.y;
+    const info = getDisplayInfo(targetDisplay);
+    const pillX = pillWindowX(targetDisplay, info);
     win.setMinimumSize(1, 1);
     win.setResizable(false);
     win.setBounds({
-      x: Math.round(bounds.x + (bounds.width - PILL_WINDOW.width) / 2),
+      x: pillX,
       y: Math.round(top),
       width: PILL_WINDOW.width,
       height: PILL_WINDOW.height
     });
+    pillDockKey = pillDockSignature(targetDisplay, info, pillX);
     win.setAlwaysOnTop(true, "screen-saver");
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     // Click-through everywhere except the pill itself (renderer toggles on hover)
@@ -535,19 +539,124 @@ function setModeFromTray(mode) {
   }
 }
 
+// ----------------------------------------------------
+// MACBOOK NOTCH (Dynamic Pill)
+// ----------------------------------------------------
+// mac-notch.js reads the real notch size of every screen from AppKit (macOS 12+).
+// Measured once at startup and again after display changes; until then (and on
+// older macOS / when AppKit cannot be read) the menu bar heuristic below is used.
+
+let macNotch = null;
+let macNotchLoaded = false;
+let notchScreens = null; // last successful NSScreen measurement (array) or null
+let notchMeasureJob = null; // in-flight measurement promise
+let notchMeasureSeq = 0;
+let pillDockKey = ""; // what the pill window was last docked with (see redockPillIfChanged)
+
+function getMacNotch() {
+  if (process.platform !== "darwin") return null;
+  if (!macNotchLoaded) {
+    macNotchLoaded = true;
+    try {
+      macNotch = require("./mac-notch");
+    } catch (err) {
+      console.warn("Notch measurement unavailable:", err.message);
+      macNotch = null;
+    }
+  }
+  return macNotch;
+}
+
+// Starts (or joins) a measurement. fresh = forget the cached numbers first.
+// Resolves when done; never rejects.
+function measureNotch(fresh) {
+  const mod = getMacNotch();
+  if (!mod) return Promise.resolve(null);
+  if (fresh) mod.invalidate();
+  else if (notchMeasureJob) return notchMeasureJob;
+  const seq = ++notchMeasureSeq;
+  const job = mod.measureScreens()
+    .catch(() => null)
+    .then((screens) => {
+      // Only the newest measurement counts (an older one may predate a display change).
+      // A failed re-measurement keeps the previous numbers; matchDisplay() only
+      // uses them for a display with the same id and size.
+      if (seq === notchMeasureSeq) {
+        if (Array.isArray(screens) && screens.length) notchScreens = screens;
+        notchMeasureJob = null;
+      }
+      return screens;
+    });
+  notchMeasureJob = job;
+  return job;
+}
+
+// Left edge of the 480px pill window: centred on the measured notch, else on the display
+function pillWindowX(display, info) {
+  const bounds = display.bounds;
+  const centre = info.measured && info.hasNotch && Number.isFinite(info.notchX)
+    ? bounds.x + info.notchX + info.notchWidth / 2
+    : bounds.x + bounds.width / 2;
+  const maxX = bounds.x + Math.max(0, bounds.width - PILL_WINDOW.width);
+  return Math.min(maxX, Math.max(bounds.x, Math.round(centre - PILL_WINDOW.width / 2)));
+}
+
+function pillDockSignature(display, info, x) {
+  return JSON.stringify([display.id, x, info.hasNotch, info.notchWidth, info.notchHeight, info.notchX, info.measured]);
+}
+
+// After a (re-)measurement: move the pill window and tell the renderer only if
+// the measured notch changes where / how the pill is docked.
+function redockPillIfChanged() {
+  // Not docked yet: the first applyModeToWindow (ready-to-show) uses the numbers
+  if (!win || win.isDestroyed() || settings.mode !== "pill" || !pillDockKey) return;
+  try {
+    const display = getTargetDisplay();
+    const info = getDisplayInfo(display);
+    if (pillDockSignature(display, info, pillWindowX(display, info)) !== pillDockKey) applyModeToWindow("pill");
+  } catch (err) {
+    console.warn("Pill re-dock notice:", err.message);
+  }
+}
+
 // Display details for the Dynamic Pill (notch detection on MacBooks)
-function getDisplayInfo() {
-  const display = getTargetDisplay();
+function getDisplayInfo(targetDisplay) {
+  const display = targetDisplay || getTargetDisplay();
   const menuBarHeight = Math.max(0, display.workArea.y - display.bounds.y);
-  // Notched MacBook menu bars are ~37pt tall vs ~24pt on non-notch Macs/external displays.
+  const forced = !!settings.notchStyle;
+  const base = { platform: process.platform, scaleFactor: display.scaleFactor };
+
+  const mod = notchScreens ? getMacNotch() : null;
+  const screenInfo = mod ? mod.matchDisplay(display, notchScreens) : null;
+  if (screenInfo && screenInfo.notch) {
+    const n = screenInfo.notch;
+    return {
+      ...base,
+      hasNotch: true,
+      notchWidth: n.width,
+      notchHeight: n.height,
+      notchX: n.x,
+      menuBarHeight: menuBarHeight || n.height,
+      measured: true
+    };
+  }
+  if (screenInfo && !forced) {
+    // Measured: this display has no notch (external monitor, older MacBook)
+    return { ...base, hasNotch: false, notchWidth: 200, notchHeight: 0, notchX: null, menuBarHeight, measured: true };
+  }
+
+  // Heuristic: notched MacBook menu bars are ~37pt tall vs ~24pt on non-notch Macs/external displays.
   // The "Notch Compatibility" toggle can force the notch layout (e.g. auto-hidden menu bar).
-  const hasNotch = process.platform === "darwin" && (menuBarHeight >= 32 || !!settings.notchStyle);
+  const hasNotch = process.platform === "darwin" && (menuBarHeight >= 32 || forced);
+  const barHeight = hasNotch ? Math.max(32, menuBarHeight || 37) : menuBarHeight;
   return {
-    platform: process.platform,
+    ...base,
     hasNotch,
-    menuBarHeight: hasNotch ? Math.max(32, menuBarHeight || 37) : menuBarHeight,
     notchWidth: 200,
-    scaleFactor: display.scaleFactor
+    notchHeight: hasNotch ? barHeight : 0,
+    notchX: hasNotch ? (display.bounds.width - 200) / 2 : null,
+    menuBarHeight: barHeight,
+    measured: false
   };
 }
 
@@ -1582,7 +1691,19 @@ ipcMain.handle("art:fetch", async (_e, url) => {
 // DYNAMIC PILL & APP INFO
 // ----------------------------------------------------
 
-ipcMain.handle("display:info", () => getDisplayInfo());
+ipcMain.handle("display:info", async () => {
+  // macOS: wait for the notch measurement (startup / display change) so the pill
+  // is laid out with real numbers; bounded by mac-notch.js's ~2.5s timeout
+  if (process.platform === "darwin") {
+    try {
+      if (notchMeasureJob) await notchMeasureJob;
+      else if (!notchScreens) await measureNotch(false);
+    } catch {
+      // heuristic fallback below
+    }
+  }
+  return getDisplayInfo();
+});
 ipcMain.handle("app:info", () => ({
   version: app.getVersion(),
   platform: process.platform,
@@ -1898,6 +2019,10 @@ app.whenReady().then(() => {
     console.warn("Power monitor unavailable:", err.message);
   }
 
+  // macOS: measure the real notch of every screen (mac-notch.js) while the window loads.
+  // If the pill is already docked with the heuristic, it moves once the numbers are in.
+  measureNotch(false).then(() => redockPillIfChanged());
+
   createWindow();
   createTray();
   registerShortcuts();
@@ -1916,12 +2041,17 @@ app.whenReady().then(() => {
   const onDisplayChange = () => {
     clearTimeout(displayChangeTimer);
     displayChangeTimer = setTimeout(() => {
+      // Fresh notch numbers for the new arrangement / scaling (also in Desktop mode,
+      // so switching to the pill later uses them). The pill re-docks right away with
+      // what is known and again if the new measurement changes anything.
+      const measuring = measureNotch(true);
       if (!win || win.isDestroyed() || settings.mode === "desktop") return;
       try {
         applyModeToWindow(settings.mode);
       } catch (err) {
         console.warn("Display change notice:", err.message);
       }
+      measuring.then(() => redockPillIfChanged());
     }, 300);
   };
   screen.on("display-added", onDisplayChange);

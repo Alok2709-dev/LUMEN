@@ -1,19 +1,30 @@
 /* ==========================================================================
-   LUMEN by Alok Shukla — Dynamic Pill (v4.0)
+   LUMEN by Alok Shukla — Dynamic Pill (v4.1)
    Dynamic-Island-style compact mode docked around the MacBook notch (or
    floating top-center on Windows): mini spinning art, live equalizer bars and
    a single scrolling lyric line that expands on hover into playback + lyric
    sync controls.
 
+   Notched MacBooks (hasNotch): a pure-black island that grows out of the
+   hardware notch (measured by mac-notch.js in the main process): art on the
+   left wing, EQ on the right wing, nothing inside the camera area, concave
+   "ears" where it meets the screen edge, an optional lyric row underneath.
+   A new song pops the island open for a moment ("live activity"), and a
+   two-finger horizontal swipe skips tracks.
+
    Public API (window.DynamicPill):
      new DynamicPill(containerEl, callbacks)
        callbacks: { onPlayPause(), onNext(), onPrev(), onOffset(deltaSec),
                     onExit(), onHoverChange(isHovering) }
-     setTrack({ title, artist, art })              -> void (no-op if unchanged)
+     setTrack({ title, artist, art, quiet? })      -> void (no-op if unchanged; on the notch a
+                                                      new song pops the island open unless quiet
+                                                      or it is the first track)
      setPlaying(bool)                              -> void
-     setLyric(text)                                -> void (crossfade + marquee)
+     setLyric(text, { fallback }?)                 -> void (crossfade + marquee;
+                                                      fallback = metadata only, no real lyric)
      setOffset(seconds)                            -> void
-     setNotch({ hasNotch, notchWidth, menuBarHeight, platform? }) -> geometry
+     setNotch({ hasNotch, notchWidth, notchHeight?, notchX?, menuBarHeight, platform? }) -> geometry
+     announce(ms?)                                 -> bool (briefly show the song; visual only)
      setVinyl(bool)                                -> void
      setVisible(bool)                              -> void
      frame(dtMs, audio, isPlaying)                 -> void (EQ bars, transform only)
@@ -21,7 +32,7 @@
 
    Pure helpers (also on the class, unit-testable in Node):
      DynamicPill.formatOffset(seconds)             -> "+0.5s" | "−0.5s" | "±0.0s"
-     DynamicPill.normalizeNotch(info)              -> { hasNotch, notchWidth, menuBarHeight, platform }
+     DynamicPill.normalizeNotch(info)              -> { hasNotch, notchWidth, notchHeight, menuBarHeight, platform }
      DynamicPill.computeGeometry(info)             -> layout numbers (CSS px)
      DynamicPill.computeEqTargets(audio, tSec, playing, simulate, out?) -> number[5]
      DynamicPill.smoothToward(cur, target, dtMs, attackMs, releaseMs)   -> number
@@ -54,9 +65,10 @@
   const FLOAT_HEIGHT = 36;
   const FLOAT_TOP = 8;
   const FLOAT_ART = 26;
-  const NOTCH_WING = 64;               // black "wings" either side of the physical notch
-  const NOTCH_ART = 24;
-  const NOTCH_LYRIC_ROW = 26;
+  const NOTCH_WING_MIN = 36;           // black "wings" either side of the physical notch
+  const NOTCH_WING_MAX = 46;
+  const NOTCH_LYRIC_ROW = 26;          // lyric line hanging under the notch (part of the island)
+  const NOTCH_EXPANDED_RADIUS = 28;
   const DEFAULT_NOTCH_WIDTH = 200;
   const DEFAULT_MENU_BAR_HEIGHT = 37;
   const CONTROLS_HEIGHT = 40;
@@ -65,6 +77,15 @@
   const HOVER_INTENT_MS = 90;          // ignore pointers that merely skim past the pill
   const COLLAPSE_DELAY_MS = 260;       // forgive brief exits while aiming at a button
   const LINE_OUT_MS = 340;             // must cover the dp-line-out animation in pill.css
+  const ANNOUNCE_MS = 2600;            // song change "live activity"
+  const ANNOUNCE_MIN_MS = 400;
+  const ANNOUNCE_MAX_MS = 10000;
+
+  // Two-finger horizontal swipe (trackpad wheel events) -> next / previous track
+  const SWIPE_THRESHOLD_PX = 80;
+  const SWIPE_WINDOW_MS = 300;         // the distance must add up within this time
+  const SWIPE_COOLDOWN_MS = 600;
+  const SWIPE_GESTURE_GAP_MS = 90;     // momentum of the same gesture never skips twice
 
   // Marquee (ping-pong scroll for lyrics wider than their slot)
   const MARQUEE_SPEED = 46;            // px per second while scrolling
@@ -109,16 +130,21 @@
     return `${n > 0 ? "+" : "−"}${Math.abs(n).toFixed(1)}s`;
   }
 
+  // Accepts the v4.0 shape { hasNotch, notchWidth, menuBarHeight, platform } and the
+  // v4.1 one (+ notchHeight, notchX, measured). notchHeight defaults to the menu bar.
   function normalizeNotch(info) {
     const src = info || {};
     const nw = Number(src.notchWidth);
     const mb = Number(src.menuBarHeight);
+    const nh = Number(src.notchHeight);
     const hasNotch = !!src.hasNotch;
     const menuBar = Number.isFinite(mb) && mb > 0 ? mb : 0;
+    const menuBarHeight = hasNotch ? clamp(menuBar || DEFAULT_MENU_BAR_HEIGHT, 24, 60) : clamp(menuBar, 0, 60);
     return {
       hasNotch,
       notchWidth: clamp(Number.isFinite(nw) && nw > 0 ? nw : DEFAULT_NOTCH_WIDTH, 120, 300),
-      menuBarHeight: hasNotch ? clamp(menuBar || DEFAULT_MENU_BAR_HEIGHT, 24, 60) : clamp(menuBar, 0, 60),
+      notchHeight: hasNotch ? clamp(Number.isFinite(nh) && nh > 0 ? nh : menuBarHeight, 24, 60) : 0,
+      menuBarHeight,
       platform: typeof src.platform === "string" ? src.platform : ""
     };
   }
@@ -131,6 +157,7 @@
     const g = {
       hasNotch: n.hasNotch,
       notchWidth: n.notchWidth,
+      notchHeight: n.notchHeight,
       menuBarHeight: n.menuBarHeight,
       ew,
       artSize: ART_SIZE
@@ -156,33 +183,49 @@
       g.eqE = { x: ew - 20 - EQ_WIDTH, y: g.ct + 3, s: 1 };
       g.infoPadRight = EQ_WIDTH + 12; // keep kicker / title clear of the EQ in the corner
       g.eh = g.ct + ART_SIZE + 14 + CONTROLS_HEIGHT + 18;
+      g.radiusExpanded = 30;
+      // Unused by the capsule (no slim state / ears); kept equal so nothing changes
+      g.chSlim = ch;
+      g.radiusSlim = g.radiusCollapsed;
+      g.ear = 0;
+      g.wing = 0;
+      g.enterScaleX = 1;
     } else {
-      // Notch: a pure-black top row exactly as tall as the menu bar, spanning
-      // the notch plus two wings, with a slim lyric row hanging underneath.
-      const mb = n.menuBarHeight;
-      const cw = n.notchWidth + 2 * NOTCH_WING;
-      const ch = mb + NOTCH_LYRIC_ROW;
+      // Notch: a pure-black island exactly as tall as the hardware notch, spanning
+      // the notch plus two wings (art left, EQ right, nothing over the camera).
+      // With a lyric, the island reaches one lyric row further down.
+      const nh = n.notchHeight;
+      const wing = clamp(Math.round(nh * 1.1 + 2), NOTCH_WING_MIN, NOTCH_WING_MAX);
+      const art = clamp(Math.round(nh * 0.66), 20, 28);
+      const cw = n.notchWidth + 2 * wing;
       const x0 = (ew - cw) / 2;
       g.top = 0;
+      g.wing = wing;
       g.cw = cw;
-      g.ch = ch;
-      g.ct = mb + 6;
-      g.radiusCollapsed = 18;
-      g.artC = { x: x0 + (NOTCH_WING - NOTCH_ART) / 2, y: (mb - NOTCH_ART) / 2, s: NOTCH_ART / ART_SIZE };
-      g.eqC = { x: x0 + cw - NOTCH_WING + (NOTCH_WING - EQ_WIDTH) / 2, y: (mb - EQ_HEIGHT) / 2, s: 1 };
-      g.lyricC = { x: x0 + 18 - LYRIC_GUTTER, y: mb - 1, w: cw - 36 + 2 * LYRIC_GUTTER, h: NOTCH_LYRIC_ROW - 2, center: true };
-      // Expanded: the EQ stays in the (now wider) right wing beside the notch
-      const wing = (ew - n.notchWidth) / 2;
-      g.eqE = { x: ew - wing / 2 - EQ_WIDTH / 2, y: (mb - EQ_HEIGHT) / 2, s: 1.1 };
+      g.chSlim = nh;
+      g.ch = nh + NOTCH_LYRIC_ROW;
+      g.ct = nh + 8;
+      g.radiusSlim = clamp(Math.round(nh * 0.34), 10, 14);   // like the notch's own corners
+      g.radiusCollapsed = g.radiusSlim + 4;                     // taller island with a lyric row
+      g.radiusExpanded = NOTCH_EXPANDED_RADIUS;
+      g.ear = clamp(Math.round(nh / 4), 8, 10);                 // concave fillets at the screen edge
+      g.enterScaleX = round2(n.notchWidth / cw);                 // grows out of the notch
+      g.artC = { x: x0 + (wing - art) / 2, y: (nh - art) / 2, s: art / ART_SIZE };
+      g.eqC = { x: x0 + cw - wing + (wing - EQ_WIDTH) / 2, y: (nh - EQ_HEIGHT) / 2, s: 1 };
+      g.lyricC = { x: x0 + 14 - LYRIC_GUTTER, y: nh - 1, w: cw - 28 + 2 * LYRIC_GUTTER, h: NOTCH_LYRIC_ROW - 3, center: true };
+      // Expanded: the EQ stays in the top row, right of the notch, above the exit button
+      g.eqE = { x: ew - 33 - EQ_WIDTH / 2, y: (nh - EQ_HEIGHT) / 2, s: 1.1 };
       g.infoPadRight = 0;
       g.eh = g.ct + ART_SIZE + 14 + CONTROLS_HEIGHT + 14;
     }
 
-    g.radiusExpanded = 30;
     g.artE = { x: 18, y: g.ct, s: 1 };
     g.info = { x: 18 + ART_SIZE + 16, y: g.ct, w: ew - (18 + ART_SIZE + 16) - 18 };
     g.controlsY = g.ct + ART_SIZE + 14;
+    g.ah = g.ct + ART_SIZE + 16; // song announcement: art + title, no controls row
     g.toastCollapsed = g.top + g.ch + 10;
+    g.toastSlim = g.top + g.chSlim + 10;
+    g.toastAnnounce = g.top + g.ah + 8;
     g.toastExpanded = g.top + g.eh + 8;
     return g;
   }
@@ -313,9 +356,23 @@
       this._artSrc = null;
       this._usingFallbackArt = false;
       this._lyric = "";
+      this._lyricFallback = false;   // the "lyric" is only the song title (no lyrics found)
       this._lyricShown = null;
       this._offsetLabel = null;
       this._geometry = null;
+      this._geometryKey = "";
+
+      // Song change "live activity"
+      this._trackArmed = false;      // the first track from the app never pops the island
+      this._announcing = false;
+      this._announceTimer = 0;
+
+      // Two-finger swipe
+      this._swipeAcc = 0;
+      this._swipeStart = 0;
+      this._swipeLastAt = -Infinity;
+      this._swipeLockUntil = 0;
+      this._swipeSpent = false;
 
       // EQ state
       this._time = 0;
@@ -331,6 +388,7 @@
       this.setOffset(0);
       this.setPlaying(false);
       this.setTrack({ title: "LUMEN", artist: "by Alok Shukla", art: FALLBACK_ART });
+      this._trackArmed = false; // the placeholder above is not "a track"
       this.setLyric("");
     }
 
@@ -349,6 +407,7 @@
       const q = (sel) => rootEl.querySelector(sel);
       this.root = rootEl;
       this.el = {
+        stage: q(".dp-stage"),
         disc: q(".dp-disc"),
         artImg: q(".dp-art-img"),
         title: q(".dp-title"),
@@ -377,11 +436,18 @@
       };
       this._onArtLoad = () => this._popArt();
 
-      this._onPointerEnter = () => this._setHover(true);
+      this._onPointerEnter = () => {
+        // While a song announcement grows the island, Chromium can report a pointer
+        // that is merely resting there as "entering". Only real movement counts then
+        // (pointermove below), so the announcement never makes the window clickable.
+        if (this._announcing) return;
+        this._setHover(true);
+      };
       this._onPointerLeave = () => this._setHover(false);
       // After a window blur the pointer may still be on the pill: the next move re-arms hover
       this._onPointerMove = () => { if (!this._hovering) this._setHover(true); };
       this._onWindowBlur = () => this._setHover(false);
+      this._onWheel = (e) => this._handleWheel(e);
 
       this._onFocusIn = (e) => {
         if (isFocusVisible(e.target)) {
@@ -421,6 +487,7 @@
       this.root.addEventListener("focusin", this._onFocusIn);
       this.root.addEventListener("focusout", this._onFocusOut);
       this.root.addEventListener("click", this._onClick);
+      this.root.addEventListener("wheel", this._onWheel, { passive: true });
       window.addEventListener("blur", this._onWindowBlur);
       if (document.fonts && document.fonts.addEventListener) {
         document.fonts.addEventListener("loadingdone", this._onFontsLoaded);
@@ -471,6 +538,8 @@
       this._expanded = on;
       this.root.classList.toggle("is-expanded", on);
       this.root.setAttribute("aria-expanded", on ? "true" : "false");
+      // Collapsing after a hover also ends a song announcement (the user has seen it)
+      if (!on && this._announcing) this._endAnnounce();
       this._updateToastAnchor();
     }
 
@@ -478,7 +547,112 @@
       const g = this._geometry;
       if (!g || !this.container.style) return;
       // The app's .toast-pill is restyled by pill.css to sit just under the pill
-      this.container.style.setProperty("--dp-toast-top", `${this._expanded ? g.toastExpanded : g.toastCollapsed}px`);
+      let top = g.toastCollapsed;
+      if (this._expanded) top = g.toastExpanded;
+      else if (this._announcing) top = g.toastAnnounce;
+      else if (g.hasNotch && !this._hasRealLyric()) top = g.toastSlim;
+      this.container.style.setProperty("--dp-toast-top", `${top}px`);
+    }
+
+    // ---------- notch island: lyric row, song announcement, swipe ----------
+
+    _hasRealLyric() {
+      return !!this._lyric && !this._lyricFallback;
+    }
+
+    // Notch layout: the island reaches one lyric row below the notch only when
+    // there is a real lyric; otherwise it stays as slim as the notch itself.
+    _syncLyricRow() {
+      if (this._destroyed) return;
+      this.root.classList.toggle("has-lyric", this._hasRealLyric());
+      this._updateToastAnchor();
+    }
+
+    announce(ms) {
+      if (this._destroyed || !this._visible) return false;
+      const n = Number(ms);
+      const duration = clamp(Number.isFinite(n) && n > 0 ? n : ANNOUNCE_MS, ANNOUNCE_MIN_MS, ANNOUNCE_MAX_MS);
+      clearTimeout(this._announceTimer);
+      this._announceTimer = setTimeout(() => this._endAnnounce(), duration);
+      if (!this._announcing) {
+        // Visual only: never touches hover state or onHoverChange, so the window
+        // stays click-through unless the user really moves onto the island
+        this._announcing = true;
+        this.root.classList.add("is-announcing");
+        this._updateToastAnchor();
+      }
+      return true;
+    }
+
+    _endAnnounce() {
+      clearTimeout(this._announceTimer);
+      this._announceTimer = 0;
+      if (!this._announcing) return;
+      // The user moved onto the island meanwhile: hand over to the hover expansion
+      // directly instead of collapsing and re-growing a moment later
+      if ((this._hovering || this._kbFocus) && this._visible && !this._expanded) {
+        clearTimeout(this._expandTimer);
+        this._expandTimer = 0;
+        this._expanded = true;
+        this.root.classList.add("is-expanded");
+        this.root.setAttribute("aria-expanded", "true");
+      }
+      this._announcing = false;
+      this.root.classList.remove("is-announcing");
+      this._updateToastAnchor();
+    }
+
+    _handleWheel(e) {
+      const g = this._geometry;
+      if (this._destroyed || !this._visible || !g || !g.hasNotch || !e) return;
+      const now = typeof e.timeStamp === "number" && e.timeStamp > 0 ? e.timeStamp : performance.now();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      const dx = (Number(e.deltaX) || 0) * unit;
+      const dy = (Number(e.deltaY) || 0) * unit;
+      const gap = now - this._swipeLastAt;
+      this._swipeLastAt = now;
+      if (Math.abs(dx) <= Math.abs(dy)) return; // vertical scrolling does nothing
+      if (now < this._swipeLockUntil) return;    // cooldown after a skip
+      if (this._swipeSpent) {
+        // macOS keeps sending momentum events after the fingers lift: the rest of
+        // the same gesture never skips a second track
+        if (gap < SWIPE_GESTURE_GAP_MS) return;
+        this._swipeSpent = false;
+      }
+      if (now - this._swipeStart > SWIPE_WINDOW_MS || (this._swipeAcc !== 0 && Math.sign(dx) !== Math.sign(this._swipeAcc))) {
+        this._swipeStart = now;
+        this._swipeAcc = 0;
+      }
+      this._swipeAcc += dx;
+      if (Math.abs(this._swipeAcc) < SWIPE_THRESHOLD_PX) return;
+
+      // deltaX > 0: content scrolls on to the right = two fingers swiped left
+      // (natural scrolling) -> next track, like flicking through a carousel
+      const next = this._swipeAcc > 0;
+      this._swipeAcc = 0;
+      this._swipeStart = 0;
+      this._swipeLockUntil = now + SWIPE_COOLDOWN_MS;
+      this._swipeSpent = true;
+      this._nudge(next ? -1 : 1);
+      this._fire(next ? "onNext" : "onPrev");
+    }
+
+    // Small sideways nudge of the content as swipe feedback (transform only)
+    _nudge(direction) {
+      const stage = this.el.stage;
+      if (!stage || typeof stage.animate !== "function" || prefersReducedMotion()) return;
+      try {
+        stage.animate(
+          [
+            { transform: "translate3d(0, 0, 0)" },
+            { transform: `translate3d(${direction * 12}px, 0, 0)`, offset: 0.35 },
+            { transform: "translate3d(0, 0, 0)" }
+          ],
+          { duration: 360, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }
+        );
+      } catch (err) {
+        // Cosmetic only
+      }
     }
 
     // ---------- public API ----------
@@ -486,8 +660,10 @@
     setTrack(track) {
       if (this._destroyed || !track) return;
       let infoChanged = false;
+      let realTitle = false;
 
       if (track.title !== undefined) {
+        realTitle = !!String(track.title || "").trim();
         const title = String(track.title || "").trim() || "LUMEN";
         if (title !== this._title) {
           this._title = title;
@@ -506,6 +682,22 @@
         }
       }
       if (track.art !== undefined) this._setArt(track.art);
+
+      const armed = this._trackArmed;
+      this._trackArmed = true;
+      const notch = !!(this._geometry && this._geometry.hasNotch);
+      if (infoChanged && armed && notch) {
+        // New song on the notch island: the previous song's lyric line must not
+        // linger under the notch (the app sends the new song's first line soon)
+        if (this._lyric) {
+          this._lyric = "";
+          this._lyricFallback = false;
+          this._syncLyricRow();
+          this._renderLyric(true);
+        }
+        // "Live activity": pop the island open to show the new song (visual only)
+        if (this._visible && realTitle && !track.quiet && !this._expanded) this.announce(ANNOUNCE_MS);
+      }
 
       // Instrumental / no-lyrics placeholder shows the track name, keep it current
       if (infoChanged && !this._lyric) this._renderLyric(false);
@@ -581,17 +773,26 @@
       // the next pointer move over the pill makes it clickable again
       this._setHover(false);
       const g = computeGeometry(info);
+      const key = JSON.stringify(g);
+      if (key === this._geometryKey) return this._geometry; // same dock: nothing to restyle
+      if (this._geometry && this._geometry.hasNotch !== g.hasNotch) this._endAnnounce();
+      this._geometryKey = key;
       this._geometry = g;
       const px = (v) => `${round2(v)}px`;
       const vars = {
         "--dp-top": px(g.top),
         "--dp-cw": px(g.cw),
         "--dp-ch": px(g.ch),
+        "--dp-chs": px(g.chSlim),
         "--dp-ew": px(g.ew),
         "--dp-eh": px(g.eh),
+        "--dp-ah": px(g.ah),
         "--dp-ct": px(g.ct),
         "--dp-rc": px(g.radiusCollapsed),
+        "--dp-rcs": px(g.radiusSlim),
         "--dp-re": px(g.radiusExpanded),
+        "--dp-ear": px(g.ear),
+        "--dp-enter-sx": String(g.enterScaleX),
         "--dp-art-cx": px(g.artC.x),
         "--dp-art-cy": px(g.artC.y),
         "--dp-art-cs": String(round2(g.artC.s * 100) / 100),
@@ -617,17 +818,23 @@
       Object.keys(vars).forEach((name) => style.setProperty(name, vars[name]));
       this.root.classList.toggle("has-notch", g.hasNotch);
       this._slots[0].center = !!g.lyricC.center;
-      this._updateToastAnchor();
+      this._syncLyricRow();
       this._refitAll();
       return g;
     }
 
-    setLyric(text) {
+    // meta.fallback: the text is only the song title because the song has no
+    // lyrics. The capsule shows it as before; the notch island stays slim.
+    setLyric(text, meta) {
       if (this._destroyed) return;
       const clean = text == null ? "" : String(text).replace(/\s+/g, " ").trim();
-      if (clean === this._lyric && this._lyricShown !== null) return;
+      const fallback = !!(meta && meta.fallback) && !!clean;
+      if (clean === this._lyric && fallback === this._lyricFallback && this._lyricShown !== null) return;
+      const textChanged = clean !== this._lyric || this._lyricShown === null;
       this._lyric = clean;
-      this._renderLyric(true);
+      this._lyricFallback = fallback;
+      this._syncLyricRow();
+      if (textChanged) this._renderLyric(true);
     }
 
     setVisible(visible) {
@@ -643,6 +850,7 @@
         clearTimeout(this._expandTimer);
         this._expandTimer = 0;
         this._applyExpanded(false);
+        this._endAnnounce();
       } else {
         // Lines rendered while hidden could not be measured for the marquee
         this._refitAll();
@@ -683,6 +891,8 @@
       if (this._hovering) this._fire("onHoverChange", false);
       this._destroyed = true;
       clearTimeout(this._expandTimer);
+      clearTimeout(this._announceTimer);
+      this._announcing = false;
       this._slots.forEach((slot) => clearTimeout(slot.timer));
 
       const img = this.el.artImg;
@@ -694,6 +904,7 @@
       this.root.removeEventListener("focusin", this._onFocusIn);
       this.root.removeEventListener("focusout", this._onFocusOut);
       this.root.removeEventListener("click", this._onClick);
+      this.root.removeEventListener("wheel", this._onWheel, { passive: true });
       window.removeEventListener("blur", this._onWindowBlur);
       if (document.fonts && document.fonts.removeEventListener) {
         document.fonts.removeEventListener("loadingdone", this._onFontsLoaded);
@@ -794,6 +1005,14 @@
     _refitAll() {
       if (this._destroyed) return;
       this._slots.forEach((slot) => this._fitLine(slot));
+    }
+  }
+
+  function prefersReducedMotion() {
+    try {
+      return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    } catch (err) {
+      return false;
     }
   }
 

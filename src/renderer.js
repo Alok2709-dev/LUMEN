@@ -62,6 +62,8 @@ let constellation = null;
 let themeHost = null; // LUMEN 4.1 lyric themes (src/lyric-themes.js + src/themes/*)
 let colorTween = null;
 let dynamicPill = null;
+let pillDisplayInfo = null; // last display:info (notch size) for the Dynamic Pill
+let pillSawRealTrack = false; // the first real song never triggers the pill's song announcement
 let artPalette = null; // { primary, secondary } extracted from the current artwork
 let paletteToken = 0;
 let currentArtSrc = "";
@@ -627,7 +629,13 @@ function updateNowPlayingUI(title, artist, album, image) {
   setTextIfChanged("hudTitle", title);
   setTextIfChanged("hudArtist", artist);
   setArtwork(image);
-  if (dynamicPill) dynamicPill.setTrack({ title, artist, art: currentArtSrc });
+  if (dynamicPill) {
+    // Only a real song change pops the notch island open: not the first song LUMEN
+    // finds after start-up and not the demo preview's tracks
+    const quiet = demoMode || !pillSawRealTrack;
+    if (!demoMode) pillSawRealTrack = true;
+    dynamicPill.setTrack({ title, artist, art: currentArtSrc, quiet });
+  }
 }
 
 // ----------------------------------------------------
@@ -776,7 +784,7 @@ function renderCinematicLyrics(progressSec) {
     if (themeHost && themeHost.active) {
       themeHost.line({ text: current.text, index: activeIndex, wordCount: renderedWordEls.length });
     }
-    if (dynamicPill) dynamicPill.setLyric(current.text);
+    if (dynamicPill) dynamicPill.setLyric(current.text, pillLyricMeta(current));
   }
 
   // Active word interpolation (class toggles only when the index changes)
@@ -2032,19 +2040,21 @@ function setModeUI(mode) {
   syncConstellationState();
 
   if (dynamicPill) {
+    const enteringPill = mode === "pill" && prevMode !== "pill";
+    // Last known notch layout first, so the pill appears in its final shape
+    if (enteringPill && pillDisplayInfo) dynamicPill.setNotch(pillDisplayInfo);
     dynamicPill.setVisible(mode === "pill");
-    if (mode === "pill" && prevMode !== "pill") {
+    if (enteringPill) {
       // Dock around the MacBook notch (or top-center on Windows)
-      window.lumen.getDisplayInfo().then((info) => {
-        if (dynamicPill && info) dynamicPill.setNotch(info);
-      }).catch(() => {});
+      refreshPillDisplayInfo();
       dynamicPill.setTrack({
         title: $("trackTitle")?.textContent || "LUMEN",
         artist: $("hudArtist")?.textContent || "",
-        art: currentArtSrc || "art.svg"
+        art: currentArtSrc || "art.svg",
+        quiet: true
       });
       dynamicPill.setPlaying(isPlaying);
-      if (renderedLineRef) dynamicPill.setLyric(renderedLineRef.text);
+      if (renderedLineRef) dynamicPill.setLyric(renderedLineRef.text, pillLyricMeta(renderedLineRef));
     }
   }
 
@@ -2631,11 +2641,7 @@ function setupEventListeners() {
   window.lumen.onModeChanged((mode) => {
     setModeUI(mode);
     // Main re-sends the mode after a display change: re-measure the notch for the pill
-    if (mode === "pill" && dynamicPill) {
-      window.lumen.getDisplayInfo().then((info) => {
-        if (dynamicPill && info) dynamicPill.setNotch(info);
-      }).catch(() => {});
-    }
+    if (mode === "pill" && dynamicPill) refreshPillDisplayInfo();
   });
   window.lumen.onToast((msg) => toast(msg));
   window.lumen.onSpotifyTogglePlay(togglePlay);
@@ -2840,6 +2846,34 @@ function onTrialExpired() {
 }
 
 // ----------------------------------------------------
+// DYNAMIC PILL WIRING
+// ----------------------------------------------------
+
+// Notch size / platform from main (measured MacBook notch, else a menu bar guess).
+// Cached so entering the pill can lay it out before the first paint.
+function refreshPillDisplayInfo() {
+  if (!window.lumen || typeof window.lumen.getDisplayInfo !== "function") return Promise.resolve(null);
+  return Promise.resolve()
+    .then(() => window.lumen.getDisplayInfo())
+    .then((info) => {
+      if (!info || typeof info !== "object") return null;
+      pillDisplayInfo = info;
+      if (dynamicPill) dynamicPill.setNotch(info);
+      return info;
+    })
+    .catch(() => null);
+}
+
+// Songs without lyrics get their title as the only "lyric" line. The pill treats
+// that as no lyric: the notch island then stays as slim as the notch.
+function pillLyricMeta(line) {
+  const title = $("trackTitle")?.textContent || "";
+  return {
+    fallback: !!line && lyricLines.length === 1 && lyricLines[0] === line && line.time === 0 && line.text === title
+  };
+}
+
+// ----------------------------------------------------
 // INITIALIZATION
 // ----------------------------------------------------
 
@@ -2900,6 +2934,8 @@ function initLumenModules() {
         }
       });
       dynamicPill.setVisible(false);
+      // Learn the notch size early so the first switch to the pill needs no re-layout
+      refreshPillDisplayInfo();
     }
   } catch (err) {
     console.warn("Dynamic Pill unavailable:", err);

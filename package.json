@@ -40,6 +40,7 @@
       "main.js",
       "media-bridge.js",
       "mac-artwork.js",
+      "mac-notch.js",
       "mac-updater.js",
       "win-taskbar.js",
       "preload.js",
