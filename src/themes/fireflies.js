@@ -22,7 +22,7 @@
    - Everywhere mode (over the user's apps): fewer, dimmer fireflies, no
      meadow, and the area behind the lyrics is kept calm. Ambient Lock (pure
      black) gets the fullest scene. Reduced motion: a still meadow where the
-     fireflies only fade slowly in and out.
+     fireflies only breathe very slowly (never fully dark, nothing moves).
 
    Performance contract (LUMEN 120+ FPS engine):
    - Frame-rate independent: every motion is scaled by dt (clamped to 50 ms).
@@ -51,7 +51,7 @@
   // ----------------------------------------------------
   const MAX_FLIES = 90;              // hard cap (also typed-array capacity)
   const MIN_FLIES = 40;
-  const AREA_PER_FLY = 23000;        // CSS px^2 per firefly at "high"
+  const AREA_PER_FLY = 19000;        // CSS px^2 per firefly at "high"
   const BATTERY_RATIO = 0.5;
   const EVERYWHERE_RATIO = 0.6;
   const AMBIENT_RATIO = 1.15;
@@ -92,8 +92,8 @@
     if (mode === "ambient-lock") return MODE_AMBIENT;
     return MODE_DESKTOP;
   }
-  const MODE_DESKTOP = { ratio: 1, alpha: 0.92, bokeh: 3, escorts: 5, grass: true, grassH: 0.135, haze: 0.9, lantern: 0.3, calm: 0.5, size: 1 };
-  const MODE_AMBIENT = { ratio: AMBIENT_RATIO, alpha: 1, bokeh: 5, escorts: 6, grass: true, grassH: 0.17, haze: 1.15, lantern: 0.3, calm: 0.55, size: 1.08 };
+  const MODE_DESKTOP = { ratio: 1, alpha: 0.92, bokeh: 3, escorts: 5, grass: true, grassH: 0.115, haze: 0.9, lantern: 0.3, calm: 0.5, size: 1 };
+  const MODE_AMBIENT = { ratio: AMBIENT_RATIO, alpha: 1, bokeh: 5, escorts: 6, grass: true, grassH: 0.15, haze: 1.15, lantern: 0.3, calm: 0.55, size: 1.08 };
   const MODE_EVERYWHERE = { ratio: EVERYWHERE_RATIO, alpha: 0.72, bokeh: 0, escorts: 2, grass: false, grassH: 0, haze: 0, lantern: 0.14, calm: 0.16, size: 0.92 };
 
   // ----------------------------------------------------
@@ -259,12 +259,12 @@
     ctx.clearRect(0, 0, SPRITE, SPRITE);
     const hot = [mix(c[0], 255, 0.7), mix(c[1], 255, 0.7), mix(c[2], 240, 0.6)];
     const g = ctx.createRadialGradient(r, r, 0, r, r, r);
-    g.addColorStop(0, "rgba(255,255,244,1)");
-    g.addColorStop(0.05, rgba(hot, 0.95));
-    g.addColorStop(0.1, rgba(c, 0.78));
-    g.addColorStop(0.2, rgba(c, 0.4));
-    g.addColorStop(0.36, rgba(c, 0.16));
-    g.addColorStop(0.6, rgba(c, 0.05));
+    g.addColorStop(0, "rgba(255,255,246,1)");
+    g.addColorStop(0.07, rgba(hot, 1));
+    g.addColorStop(0.13, rgba(c, 0.86));
+    g.addColorStop(0.24, rgba(c, 0.46));
+    g.addColorStop(0.4, rgba(c, 0.18));
+    g.addColorStop(0.64, rgba(c, 0.05));
     g.addColorStop(1, rgba(c, 0));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, SPRITE, SPRITE);
@@ -857,7 +857,7 @@
       this.spd[i] = sp;
       this.vx[i] = Math.cos(this.head[i]) * sp;
       this.vy[i] = Math.sin(this.head[i]) * sp * 0.7;
-      const base = layer === 0 ? 5 + 3 * rng() : layer === 1 ? 9.5 + 5 * rng() : 15 + 8 * rng();
+      const base = layer === 0 ? 6 + 3 * rng() : layer === 1 ? 10 + 5 * rng() : 15 + 8 * rng();
       this.rad[i] = base;
       this.f1[i] = 0.25 + 0.5 * rng();
       this.f2[i] = 0.8 + 0.9 * rng();
@@ -895,7 +895,7 @@
     // Fresh durations for one blink cycle (seconds)
     _newCycle(i, quick) {
       const rng = this.rng;
-      const slow = this.env.reducedMotion ? 2.4 : 1;
+      const slow = this.env.reducedMotion ? 4 : 1;
       if (quick) {
         this.dRise[i] = 0.16 + 0.06 * rng();
         this.dHold[i] = 0.12 + 0.14 * rng();
@@ -1242,6 +1242,8 @@
         else if (s === 1) bright = 1;
         else if (s === 2) bright = smooth01(1 - tt / dur);
         else bright = 0;
+        // Reduced motion: a still meadow of softly breathing lights (never fully dark)
+        if (reduced) bright = 0.3 + 0.7 * bright;
 
         // Blink wave: flash in sync as the ring passes
         let fl = this.flash[i] * kFlash;
@@ -1480,12 +1482,13 @@
           if (bb <= 0) continue;
           // Slow blink: mostly dark, now and then a soft glowing orb (it does not
           // linger at a dim, muddy level: it is either off or clearly glowing)
-          const s = 0.5 + 0.5 * Math.sin(t * this.bF[b] + this.bPh[b]);
+          const s = 0.5 + 0.5 * Math.sin((reduced ? 0 : t * this.bF[b]) + this.bPh[b]);
           const pulse = s > 0.45 ? smooth01((s - 0.45) / 0.55) : 0;
           const ex = (this.bx[b] - zx) / zrx;
           const ey = (this.by[b] - zy) / zry;
           const q = ex * ex + ey * ey;
-          const calm = q < 1.6 ? 0.3 + 0.7 * smooth01(q < 0.4 ? 0 : (q - 0.4) / 1.2) : 1;
+          // Out-of-focus orbs keep clear of the lyrics (behind text they read as smudges)
+          const calm = q < 2.2 ? smooth01(q < 0.6 ? 0 : (q - 0.6) / 1.6) : 1;
           const a = bb * 0.5 * pulse * prof.alpha * calm;
           if (a < 0.006) continue;
           const r = this.bRad[b] * this.sizeK * (0.85 + 0.15 * s);

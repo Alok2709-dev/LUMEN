@@ -151,35 +151,48 @@ body.mode-everywhere .cinematic-lyrics-engine.style-fireflies .lyric-current {
   font-size: calc(var(--lyric-size) * 1.3);
 }
 
-/* Everywhere floats over any app or wallpaper: brighter letters on a soft
-   dark ink halo, so lines stay readable over white documents too. */
+/* Everywhere floats over any app or wallpaper: the lines sit on a soft,
+   fully feathered pocket of summer night (static, no edge), with crisp dark
+   ink edges on the letters, so they stay readable over white documents too. */
+body.mode-everywhere .cinematic-lyrics-engine.style-fireflies::before {
+  content: "";
+  position: absolute;
+  inset: -42% -5%;
+  background: radial-gradient(closest-side,
+    rgba(8, 18, 18, 0.56) 0%,
+    rgba(8, 18, 18, 0.5) 38%,
+    rgba(8, 18, 18, 0.36) 58%,
+    rgba(8, 18, 18, 0.17) 76%,
+    rgba(8, 18, 18, 0.05) 90%,
+    rgba(8, 18, 18, 0) 100%);
+  pointer-events: none;
+  z-index: -1;
+}
+
 body.mode-everywhere .cinematic-lyrics-engine.style-fireflies .fireflies-word {
-  color: rgba(238, 230, 214, 0.9);
+  color: rgba(238, 230, 214, 0.86);
   text-shadow:
-    0 0 1px rgba(var(--ff-ink), 0.95),
-    0 1px 2px rgba(var(--ff-ink), 0.85),
-    0 0 7px rgba(var(--ff-ink), 0.5),
-    0 0 18px rgba(var(--ff-ink), 0.16);
+    0 0 1px rgba(var(--ff-ink), 0.9),
+    0 1px 2px rgba(var(--ff-ink), 0.7),
+    0 0 10px rgba(var(--ff-ink), 0.22);
 }
 
 body.mode-everywhere .cinematic-lyrics-engine.style-fireflies .fireflies-word.active {
   color: #fff3d8;
   text-shadow:
-    0 0 1px rgba(var(--ff-ink), 0.95),
-    0 1px 2px rgba(var(--ff-ink), 0.9),
-    0 0 7px rgba(var(--ff-ink), 0.55),
-    0 0 20px rgba(var(--ff-ink), 0.2),
-    0 0 30px rgba(var(--ff-lantern), 0.3);
+    0 0 1px rgba(var(--ff-ink), 0.9),
+    0 1px 2px rgba(var(--ff-ink), 0.75),
+    0 0 10px rgba(var(--ff-ink), 0.25),
+    0 0 26px rgba(var(--ff-lantern), 0.36);
 }
 
 body.mode-everywhere .cinematic-lyrics-engine.style-fireflies .fireflies-word.current {
   color: #fffbf0;
   text-shadow:
-    0 0 1px rgba(var(--ff-ink), 1),
-    0 1px 2px rgba(var(--ff-ink), 0.9),
-    0 0 7px rgba(var(--ff-ink), 0.6),
-    0 0 20px rgba(var(--ff-ink), 0.2),
-    0 0 28px rgba(var(--ff-lantern), 0.5);
+    0 0 1px rgba(var(--ff-ink), 0.95),
+    0 1px 2px rgba(var(--ff-ink), 0.8),
+    0 0 10px rgba(var(--ff-ink), 0.28),
+    0 0 24px rgba(var(--ff-lantern), 0.55);
 }
 
 /* No lantern halo over other apps: on a white page it would read as a grey smudge */
@@ -189,11 +202,11 @@ body.mode-everywhere .cinematic-lyrics-engine.style-fireflies .fireflies-word.cu
 
 body.mode-everywhere .cinematic-lyrics-engine.style-fireflies .lyric-prev,
 body.mode-everywhere .cinematic-lyrics-engine.style-fireflies .lyric-next {
-  color: rgba(236, 232, 218, 0.78);
+  color: rgba(236, 232, 218, 0.74);
+  filter: none; /* the shared depth blur turns thin italics to mush over bright apps */
   text-shadow:
-    0 0 1px rgba(var(--ff-ink), 0.9),
-    0 1px 2px rgba(var(--ff-ink), 0.8),
-    0 0 8px rgba(var(--ff-ink), 0.4);
+    0 0 1px rgba(var(--ff-ink), 0.85),
+    0 1px 2px rgba(var(--ff-ink), 0.6);
 }
 
 /* ---------- Animations (opacity / transform only) ---------- */
