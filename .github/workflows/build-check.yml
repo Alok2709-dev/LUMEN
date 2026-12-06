@@ -37,6 +37,10 @@ jobs:
       - name: Install Dependencies
         run: npm install
 
+      - name: Unit Tests (search, Hinglish, lyric card, sleep timer)
+        shell: bash
+        run: node --test scripts/test/*.test.js
+
       - name: Build Windows Installer (no publish)
         if: matrix.os == 'windows-latest'
         run: npx electron-builder --win nsis --publish never

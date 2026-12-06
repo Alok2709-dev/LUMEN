@@ -1698,7 +1698,7 @@ function runDemoProgress() {
 const BATTERY_FRAME_MS = 1000 / 60;
 const MAX_VISUAL_DT_MS = 100;
 let constellationActive = false;
-let appVersion = "4.1.0";
+let appVersion = "4.2.0";
 
 // ----------------------------------------------------
 // BATTERY-AWARE REFRESH RATE & ADAPTIVE QUALITY (LUMEN 4.1)
