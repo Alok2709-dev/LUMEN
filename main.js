@@ -278,6 +278,7 @@ function createWindow() {
     height: desktopBounds.height,
     minWidth: 800,
     minHeight: 560,
+    ...(process.platform === "darwin" ? {} : { icon: path.join(__dirname, "src", "assets", "icon-256.png") }),
     frame: false,
     transparent: true,
     backgroundColor: "#00000000",
@@ -611,15 +612,36 @@ function registerShortcuts() {
 }
 
 function createTrayIcon() {
-  // Generate a clean 16x16 / 32x32 amber neon dot icon
-  const size = 32;
-  const canvas = `
-    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="${size/2}" cy="${size/2}" r="12" fill="#ff8a20" filter="drop-shadow(0 0 4px #ff5100)"/>
-      <circle cx="${size/2}" cy="${size/2}" r="6" fill="#fff8f0"/>
-    </svg>
-  `;
-  return nativeImage.createFromBuffer(Buffer.from(canvas));
+  // nativeImage cannot decode SVG, so the tray uses rendered files from src/assets.
+  // macOS: a black template image (trayTemplate.png + @2x), tinted by the menu bar.
+  // Windows: a multi-size .ico, so the taskbar picks the right size at any scaling.
+  const assets = path.join(__dirname, "src", "assets");
+  let img = nativeImage.createEmpty();
+  if (process.platform === "darwin") {
+    img = nativeImage.createFromPath(path.join(assets, "trayTemplate.png"));
+    if (!img.isEmpty()) img.setTemplateImage(true);
+  } else if (process.platform === "win32") {
+    img = nativeImage.createFromPath(path.join(assets, "tray.ico"));
+  }
+  if (img.isEmpty()) img = nativeImage.createFromPath(path.join(assets, "tray.png"));
+  if (img.isEmpty()) img = drawFallbackTrayIcon();
+  return img;
+}
+
+function drawFallbackTrayIcon() {
+  // Amber dot drawn as a raw bitmap (BGRA), used only if the icon files are missing.
+  const size = 16;
+  const buf = Buffer.alloc(size * size * 4);
+  const c = (size - 1) / 2;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const d = Math.hypot(x - c, y - c);
+      const a = Math.max(0, Math.min(1, 6.5 - d));
+      const i = (y * size + x) * 4;
+      buf[i] = 0x20; buf[i + 1] = 0x8a; buf[i + 2] = 0xff; buf[i + 3] = Math.round(a * 255);
+    }
+  }
+  return nativeImage.createFromBitmap(buf, { width: size, height: size });
 }
 
 function createTray() {
