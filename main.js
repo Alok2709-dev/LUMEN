@@ -12,7 +12,8 @@ const {
   session,
   desktopCapturer,
   net,
-  powerMonitor
+  powerMonitor,
+  systemPreferences
 } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const path = require("path");
@@ -619,12 +620,28 @@ function redockPillIfChanged() {
   }
 }
 
+// macOS "Natural scrolling" (System Settings > Trackpad / Mouse). Chromium's wheel
+// deltas already follow it, so the pill needs it to turn a two-finger swipe back into
+// the direction the fingers moved. The key is often missing until the user changes the
+// setting, and a missing key reads as false with the "boolean" type: read it as a string
+// ("1" / "0" / "" when missing) and treat anything but an explicit off as on (the default).
+function macNaturalScroll() {
+  if (process.platform !== "darwin") return true;
+  try {
+    if (!systemPreferences || typeof systemPreferences.getUserDefault !== "function") return true;
+    const value = String(systemPreferences.getUserDefault("com.apple.swipescrolldirection", "string") ?? "").trim().toLowerCase();
+    return !(value === "0" || value === "false" || value === "no");
+  } catch {
+    return true;
+  }
+}
+
 // Display details for the Dynamic Pill (notch detection on MacBooks)
 function getDisplayInfo(targetDisplay) {
   const display = targetDisplay || getTargetDisplay();
   const menuBarHeight = Math.max(0, display.workArea.y - display.bounds.y);
   const forced = !!settings.notchStyle;
-  const base = { platform: process.platform, scaleFactor: display.scaleFactor };
+  const base = { platform: process.platform, scaleFactor: display.scaleFactor, naturalScroll: macNaturalScroll() };
 
   const mod = notchScreens ? getMacNotch() : null;
   const screenInfo = mod ? mod.matchDisplay(display, notchScreens) : null;

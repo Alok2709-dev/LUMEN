@@ -20,10 +20,12 @@
                                                       new song pops the island open unless quiet
                                                       or it is the first track)
      setPlaying(bool)                              -> void
-     setLyric(text, { fallback }?)                 -> void (crossfade + marquee;
-                                                      fallback = metadata only, no real lyric)
+     setLyric(text, { fallback, stale }?)          -> void (crossfade + marquee;
+                                                      fallback = metadata only, no real lyric;
+                                                      stale = previous song's line, not shown)
      setOffset(seconds)                            -> void
-     setNotch({ hasNotch, notchWidth, notchHeight?, notchX?, menuBarHeight, platform? }) -> geometry
+     setNotch({ hasNotch, notchWidth, notchHeight?, notchX?, menuBarHeight, platform?,
+                naturalScroll? }) -> geometry   (naturalScroll: macOS setting, default true)
      announce(ms?)                                 -> bool (briefly show the song; visual only)
      setVinyl(bool)                                -> void
      setVisible(bool)                              -> void
@@ -373,6 +375,7 @@
       this._swipeLastAt = -Infinity;
       this._swipeLockUntil = 0;
       this._swipeSpent = false;
+      this._naturalScroll = true;    // macOS "Natural scrolling" (display info), on by default
 
       // EQ state
       this._time = 0;
@@ -626,9 +629,11 @@
       this._swipeAcc += dx;
       if (Math.abs(this._swipeAcc) < SWIPE_THRESHOLD_PX) return;
 
-      // deltaX > 0: content scrolls on to the right = two fingers swiped left
-      // (natural scrolling) -> next track, like flicking through a carousel
-      const next = this._swipeAcc > 0;
+      // Chromium's wheel deltas follow the scroll direction, which macOS has already
+      // flipped for "Natural scrolling". With it on (the default), deltaX > 0 means the
+      // two fingers moved left; with it off, they moved right. Swipe left -> next track,
+      // like flicking through a carousel, whatever the setting.
+      const next = (this._swipeAcc > 0) === this._naturalScroll;
       this._swipeAcc = 0;
       this._swipeStart = 0;
       this._swipeLockUntil = now + SWIPE_COOLDOWN_MS;
@@ -686,17 +691,11 @@
       const armed = this._trackArmed;
       this._trackArmed = true;
       const notch = !!(this._geometry && this._geometry.hasNotch);
-      if (infoChanged && armed && notch) {
-        // New song on the notch island: the previous song's lyric line must not
-        // linger under the notch (the app sends the new song's first line soon)
-        if (this._lyric) {
-          this._lyric = "";
-          this._lyricFallback = false;
-          this._syncLyricRow();
-          this._renderLyric(true);
-        }
-        // "Live activity": pop the island open to show the new song (visual only)
-        if (this._visible && realTitle && !track.quiet && !this._expanded) this.announce(ANNOUNCE_MS);
+      // "Live activity": pop the notch island open to show the new song (visual only).
+      // The previous song's lyric line is cleared by the app (setLyric with meta.stale),
+      // which knows whether the new song's lyrics are still loading.
+      if (infoChanged && armed && notch && this._visible && realTitle && !track.quiet && !this._expanded) {
+        this.announce(ANNOUNCE_MS);
       }
 
       // Instrumental / no-lyrics placeholder shows the track name, keep it current
@@ -772,6 +771,9 @@
       // Main just re-docked the window and forced click-through; forget the hover so
       // the next pointer move over the pill makes it clickable again
       this._setHover(false);
+      // Swipe direction: only an explicit false turns "Natural scrolling" off (older
+      // callers send no flag and keep the default)
+      this._naturalScroll = !(info && info.naturalScroll === false);
       const g = computeGeometry(info);
       const key = JSON.stringify(g);
       if (key === this._geometryKey) return this._geometry; // same dock: nothing to restyle
@@ -825,9 +827,12 @@
 
     // meta.fallback: the text is only the song title because the song has no
     // lyrics. The capsule shows it as before; the notch island stays slim.
+    // meta.stale: the line belongs to the previous song (the new song's lyrics are
+    // still loading). It is not shown: the pill shows the new song's placeholder.
     setLyric(text, meta) {
       if (this._destroyed) return;
-      const clean = text == null ? "" : String(text).replace(/\s+/g, " ").trim();
+      const stale = !!(meta && meta.stale);
+      const clean = stale || text == null ? "" : String(text).replace(/\s+/g, " ").trim();
       const fallback = !!(meta && meta.fallback) && !!clean;
       if (clean === this._lyric && fallback === this._lyricFallback && this._lyricShown !== null) return;
       const textChanged = clean !== this._lyric || this._lyricShown === null;

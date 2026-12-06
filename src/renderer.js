@@ -64,6 +64,9 @@ let colorTween = null;
 let dynamicPill = null;
 let pillDisplayInfo = null; // last display:info (notch size) for the Dynamic Pill
 let pillSawRealTrack = false; // the first real song never triggers the pill's song announcement
+let pillTrackKey = null;      // title + artist the pill last received
+let pillStaleLines = null;    // the previous song's lyricLines while the new song's lyrics load
+let pillStaleKey = "";        // currentTrackKey when that song ended
 let artPalette = null; // { primary, secondary } extracted from the current artwork
 let paletteToken = 0;
 let currentArtSrc = "";
@@ -635,6 +638,7 @@ function updateNowPlayingUI(title, artist, album, image) {
     const quiet = demoMode || !pillSawRealTrack;
     if (!demoMode) pillSawRealTrack = true;
     dynamicPill.setTrack({ title, artist, art: currentArtSrc, quiet });
+    pillNoteTrack(title, artist);
   }
 }
 
@@ -2866,11 +2870,48 @@ function refreshPillDisplayInfo() {
 
 // Songs without lyrics get their title as the only "lyric" line. The pill treats
 // that as no lyric: the notch island then stays as slim as the notch.
+// stale: lyricLines still hold the previous song (see pillNoteTrack).
 function pillLyricMeta(line) {
   const title = $("trackTitle")?.textContent || "";
   return {
-    fallback: !!line && lyricLines.length === 1 && lyricLines[0] === line && line.time === 0 && line.text === title
+    fallback: !!line && lyricLines.length === 1 && lyricLines[0] === line && line.time === 0 && line.text === title,
+    stale: pillLyricsStale()
   };
+}
+
+// A new song keeps the previous song's lyricLines until fetchLyrics replaces them, and
+// as its progress restarts the lyric engine picks one of those old lines again. The
+// pill must not show it under the new title, so it shows the song itself until the
+// new lyrics arrive (the notch island stays slim meanwhile).
+function pillNoteTrack(title, artist) {
+  const key = `${title}\n${artist}`;
+  if (key === pillTrackKey) return;
+  const first = pillTrackKey === null;
+  pillTrackKey = key;
+  if (first) return;
+  pillStaleLines = lyricLines;
+  pillStaleKey = currentTrackKey;
+  // The pollers set currentTrackKey and start the lyric fetch right after this call, in
+  // the same task. Decide once that has happened: a new song whose lyrics are loading
+  // clears the old line at once (the engine may not pick a new line for a while). The
+  // demo swaps lyricLines itself and a mere artist label change fetches nothing: both
+  // keep their line.
+  queueMicrotask(() => {
+    if (pillLyricsStale()) {
+      if (dynamicPill) dynamicPill.setLyric("", { stale: true });
+    } else {
+      pillStaleLines = null;
+    }
+  });
+}
+
+function pillLyricsStale() {
+  if (!pillStaleLines) return false;
+  if (lyricLines !== pillStaleLines) {
+    pillStaleLines = null; // the new song's lyrics (or its title fallback) are in
+    return false;
+  }
+  return currentTrackKey !== pillStaleKey;
 }
 
 // ----------------------------------------------------
