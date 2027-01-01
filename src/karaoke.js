@@ -13,16 +13,21 @@
   const SLIDER_SEND_MS = 40;
 
   // Error codes from main -> what the popover offers
+  // (the title never repeats main's message, which is shown under it)
   const ERROR_VIEWS = {
     permission: { title: "Allow system audio recording", settings: true, retry: true },
     "no-audio": { title: "No sound reached LUMEN", settings: true, retry: true },
     "app-not-found": { title: "Nothing to sing along to", retry: true },
     "app-unknown": { title: "Play a song first", retry: true },
     "app-changed": { title: "Karaoke stopped", retry: true },
-    "unsupported-os": { title: "Needs macOS 14.2 or newer" },
-    "crash-limit": { title: "Karaoke keeps stopping" },
+    crashed: { title: "Karaoke stopped", retry: true },
+    timeout: { title: "Took too long to start", retry: true },
+    failed: { title: "Something went wrong", retry: true },
+    "unsupported-os": { title: "Not available on this Mac" },
+    "crash-limit": { title: "Taking a short break" },
     missing: { title: "Karaoke is missing" }
   };
+  const FALLBACK_VIEW = { title: "Something went wrong", retry: true };
 
   function cleanState(raw) {
     const s = raw && typeof raw === "object" ? raw : {};
@@ -96,8 +101,10 @@
         '<div class="kp-scale" aria-hidden="true"><span>100%</span><span>0%</span></div>' +
       '</div>' +
       '<div class="kp-error" id="karaokeError" hidden>' +
-        '<p class="kp-error-title"></p>' +
-        '<p class="kp-error-text"></p>' +
+        '<div class="kp-error-msg" id="karaokeErrorMsg" role="alert" aria-atomic="true">' +
+          '<p class="kp-error-title"></p>' +
+          '<p class="kp-error-text"></p>' +
+        '</div>' +
         '<div class="kp-actions">' +
           '<button type="button" class="kp-btn kp-btn-primary" id="karaokeSettingsBtn">Open System Settings</button>' +
           '<button type="button" class="kp-btn" id="karaokeRetryBtn">Try again</button>' +
@@ -152,6 +159,21 @@
       slider.style.setProperty("--kp-fill", `${100 - pct}%`);
     }
 
+    // The live status line; "+23 ms delay" never breaks across lines. Unchanged text is
+    // left alone, so screen readers don't hear it again.
+    function renderStatus(st) {
+      const text = statusText(st);
+      if (statusEl.textContent === text) return;
+      const m = / · (\+\d+ ms delay)$/.exec(text);
+      statusEl.textContent = m ? text.slice(0, m.index) + " · " : text;
+      if (m) {
+        const keep = document.createElement("span");
+        keep.className = "kp-nowrap";
+        keep.textContent = m[1];
+        statusEl.appendChild(keep);
+      }
+    }
+
     function render() {
       const st = state;
       const on = st.running || st.starting;
@@ -166,18 +188,29 @@
       sw.classList.toggle("is-starting", st.starting);
       sw.disabled = !st.supported;
       pop.classList.toggle("is-on", st.running);
-      statusEl.textContent = statusText(st);
+      renderStatus(st);
       if (!dragging && pendingVocal === null) {
         slider.value = String(Math.round((1 - st.vocal) * 100));
         renderVocal(st.vocal);
       }
-      const view = st.error && !on ? (ERROR_VIEWS[st.error.code] || { title: "Karaoke couldn't start", retry: true }) : null;
+      const view = st.error && !on ? (Object.prototype.hasOwnProperty.call(ERROR_VIEWS, st.error.code) ? ERROR_VIEWS[st.error.code] : FALLBACK_VIEW) : null;
+      // A focused button that is about to be hidden (Try again starts karaoke, which hides
+      // the error) hands focus to the switch, so the keyboard stays in the dialog
+      const focused = document.activeElement;
+      if (isOpen && focused && errBox.contains(focused) &&
+          (!view || (focused === settingsBtn && !view.settings) || (focused === retryBtn && !view.retry))) {
+        sw.focus({ preventScroll: true });
+      }
       errBox.hidden = !view;
       pop.classList.toggle("has-error", !!view);
+      // The dialog's description includes the error while one is shown
+      pop.setAttribute("aria-describedby", view ? "karaokeStatus karaokeErrorMsg" : "karaokeStatus");
       if (view) {
         errBox.dataset.code = st.error.code;
-        errTitle.textContent = view.title;
-        errText.textContent = st.error.message || "";
+        // Set after un-hiding, and only when it changed: the alert is announced once
+        if (errTitle.textContent !== view.title) errTitle.textContent = view.title;
+        const message = st.error.message || "";
+        if (errText.textContent !== message) errText.textContent = message;
         settingsBtn.hidden = !view.settings;
         retryBtn.hidden = !view.retry;
       }
@@ -189,10 +222,13 @@
       const prev = state;
       state = cleanState(raw);
       render();
-      // Stopped with an error while the popover is closed: say why
+      // Stopped with an error while the popover is closed: say why, long enough to read
+      // (an action toast stays 9 s; Details opens the popover with the full explanation)
       const wasOn = prev.running || prev.starting;
       if (!isOpen && wasOn && !state.running && !state.starting && state.error && !(opts && opts.quiet) && host.toast) {
-        host.toast(state.error.message || "Karaoke stopped");
+        const message = state.error.message || "Karaoke stopped";
+        if (canOpenNow()) host.toast(message, { action: { label: "Details", onClick: () => open() } });
+        else host.toast(message, { duration: 9000 });
       }
     }
 
@@ -277,10 +313,14 @@
       pop.classList.toggle("kp-no-arrow", !(r && r.width > 0));
     }
 
+    function canOpenNow() {
+      if (!state.supported || mode() === "pill") return false;
+      return !(host.canOpen && !host.canOpen());
+    }
+
     function open(anchor) {
       if (isOpen) return true;
-      if (!state.supported || mode() === "pill") return false;
-      if (host.canOpen && !host.canOpen()) return false;
+      if (!canOpenNow()) return false;
       isOpen = true; // before closing the others, so they leave the mouse with us
       if (host.closeOthers) {
         try {
@@ -305,6 +345,7 @@
     function close(opts) {
       if (!isOpen) return;
       isOpen = false;
+      const focusInside = pop.contains(document.activeElement); // before it is hidden
       pop.classList.remove("open");
       pop.hidden = true;
       document.body.classList.remove("karaoke-open");
@@ -318,13 +359,15 @@
       if (host.releasePointer) host.releasePointer();
       const back = restoreFocus;
       restoreFocus = null;
-      if (!(opts && opts.keepFocus) && back && back !== document.body && document.contains(back) && typeof back.focus === "function") {
+      // keepFocus: don't pull focus that is already somewhere else. Focus still inside the
+      // popover always goes back (e.g. to ▶ when the search palette replaces the popover,
+      // so the palette returns there too), or is dropped if that place is gone.
+      if ((!(opts && opts.keepFocus) || focusInside) && back && back !== document.body && document.contains(back) && typeof back.focus === "function") {
         try {
           back.focus({ preventScroll: true });
         } catch {}
-      } else if (pop.contains(document.activeElement)) {
-        document.activeElement.blur();
       }
+      if (pop.contains(document.activeElement)) document.activeElement.blur();
     }
 
     function toggle(anchor) {
@@ -359,17 +402,37 @@
     pop.addEventListener("pointerenter", () => holdPointer(true));
     pop.addEventListener("pointermove", () => holdPointer(false));
 
-    // A press outside closes it (the 🎤 buttons toggle it themselves)
+    // A press outside closes it (the 🎤 buttons toggle it themselves). On anything but a
+    // control that click is used up: closing the popover doesn't also seek a lyric line or
+    // leave Ambient Lock (its clock band). A button (⚙, ▶) still works on the first click.
+    let swallowClickUntil = 0;
+    const CONTROLS = "button, input, select, textarea, a[href], [role='button']";
     document.addEventListener("pointerdown", (e) => {
+      swallowClickUntil = 0;
       if (!isOpen) return;
       if (pop.contains(e.target) || buttons.some((b) => b.contains(e.target))) return;
       close({ keepFocus: true });
+      const onControl = !!(e.target && typeof e.target.closest === "function" && e.target.closest(CONTROLS));
+      if (e.button === 0 && !onControl) swallowClickUntil = Date.now() + 1000;
+    }, true);
+    document.addEventListener("click", (e) => {
+      if (!swallowClickUntil) return;
+      const swallow = Date.now() <= swallowClickUntil;
+      swallowClickUntil = 0;
+      if (swallow) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
     }, true);
 
     // Capture phase: LUMEN's own Esc (leave Everywhere / Ambient Lock) must not see it
     window.addEventListener("keydown", (e) => {
       if (e.isComposing || e.keyCode === 229) return;
       const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (isOpen && host.canOpen && !host.canOpen()) {
+        close({ keepFocus: true }); // e.g. the Pro modal came up: its keys, not ours
+        return;
+      }
       if (isOpen) {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -391,7 +454,8 @@
         return;
       }
       if (plain && keyIs(e, "v") && !e.repeat && state.supported &&
-          !isTextField(e.target) && !isTextField(document.activeElement)) {
+          !isTextField(e.target) && !isTextField(document.activeElement) &&
+          !(host.isKeyBlocked && host.isKeyBlocked())) {
         if (open(visibleAnchor())) {
           e.preventDefault();
           e.stopPropagation();
@@ -399,11 +463,18 @@
       }
     }, true);
 
-    window.addEventListener("resize", () => close({ keepFocus: true })); // mode switches resize the window
+    window.addEventListener("resize", () => close({ keepFocus: true })); // most mode switches resize the window
     window.addEventListener("blur", () => close({ keepFocus: true }));
+    // Any mode switch closes it (Everywhere <-> Ambient Lock keep the window size, and the
+    // 🎤 it points at moves or disappears)
+    const modeClass = () => Array.from(document.body.classList).filter((c) => c.startsWith("mode-")).sort().join(" ");
+    let lastModeClass = modeClass();
     if (typeof MutationObserver === "function") {
       new MutationObserver(() => {
-        if (isOpen && document.body.classList.contains("mode-pill")) close({ keepFocus: true });
+        const now = modeClass();
+        if (now === lastModeClass) return;
+        lastModeClass = now;
+        if (isOpen) close({ keepFocus: true });
       }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
     }
 

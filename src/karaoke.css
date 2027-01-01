@@ -233,6 +233,11 @@
   color: rgba(var(--primary-rgb), 1);
 }
 
+/* "+23 ms delay" stays on one line */
+.kp-nowrap {
+  white-space: nowrap;
+}
+
 /* ---- on / off switch ---- */
 .kp-switch {
   flex: none;
@@ -359,7 +364,7 @@
   display: flex;
   justify-content: space-between;
   font-size: 10px;
-  color: rgba(247, 243, 237, 0.45);
+  color: rgba(247, 243, 237, 0.6); /* WCAG AA for small text on the popover */
   font-variant-numeric: tabular-nums;
 }
 
@@ -432,9 +437,9 @@
 
 .kp-foot {
   margin: 10px 2px 0;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.4;
-  color: rgba(247, 243, 237, 0.42);
+  color: rgba(247, 243, 237, 0.6); /* WCAG AA for small text on the popover */
 }
 
 .kp-foot kbd {

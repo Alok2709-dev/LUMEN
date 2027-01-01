@@ -1698,7 +1698,7 @@ function runDemoProgress() {
 const BATTERY_FRAME_MS = 1000 / 60;
 const MAX_VISUAL_DT_MS = 100;
 let constellationActive = false;
-let appVersion = "4.2.0";
+let appVersion = "4.3.0";
 
 // ----------------------------------------------------
 // BATTERY-AWARE REFRESH RATE & ADAPTIVE QUALITY (LUMEN 4.1)
@@ -2878,6 +2878,16 @@ function initSleepTimer() {
     report: (state) => {
       if (typeof window.lumen.reportSleepTimer === "function") window.lumen.reportSleepTimer(state);
     },
+    // LUMEN 4.3 — Karaoke: once the music is paused (or nothing was playing), main stops
+    // karaoke too, so the music app and the audio hardware can rest overnight. Not after a
+    // failed pause: the song would go on with its vocals back.
+    onFire: (_info, done) => {
+      Promise.resolve(done).then((result) => {
+        if ((result === "paused" || result === "idle") && typeof window.lumen.reportSleepTimerFired === "function") {
+          window.lumen.reportSleepTimerFired();
+        }
+      }).catch(() => {});
+    },
     openSettings: openSleepTimerSettings
   });
   if (typeof window.lumen.onSleepTimerCommand === "function") {
@@ -2989,6 +2999,8 @@ async function initLicensingEngine() {
 }
 
 function showProModal() {
+  // LUMEN 4.3: the karaoke popover must not stay open (and keep Tab) under the modal
+  if (karaoke && karaoke.isOpen()) karaoke.close({ keepFocus: true });
   const modal = $("proModal");
   if (modal) modal.style.display = "flex";
 }
@@ -3261,10 +3273,13 @@ function setupKaraoke() {
       getService: () => activeMusicService,
       toast,
       canOpen: () => (settings.mode || "desktop") !== "pill" && $("proModal")?.style.display !== "flex",
-      // One overlay at a time: the search palette and the lyric card menu close first
+      // Every key belongs to the open search palette: V doesn't open the popover over it
+      isKeyBlocked: () => !!(searchPalette && searchPalette.isOpen()),
+      // One overlay at a time: the search palette and the lyric card menu close first, and
+      // give focus back to where it was, so Esc on the popover returns there too
       closeOthers: () => {
         if (searchPalette && searchPalette.isOpen()) searchPalette.close();
-        if (window.LumenLyricCard && window.LumenLyricCard.isOpen()) window.LumenLyricCard.closeMenu({ keepFocus: true });
+        if (window.LumenLyricCard && window.LumenLyricCard.isOpen()) window.LumenLyricCard.closeMenu();
       },
       // The click-through Everywhere overlay takes the mouse while the popover is open...
       holdPointer: () => {

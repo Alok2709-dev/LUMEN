@@ -15,8 +15,12 @@
 // A Core Audio process tap captures the music app's audio and mutes the app's own output
 // while tapped; a private aggregate device (default output + the tap) plays the karaoke
 // mix from an IOProc instead:
-//   karaoke = (L - R) / 2 + low-pass(L + R) / 2 at 180 Hz (centre cancel, bass kept)
-//   out     = v * original + (1 - v) * karaoke      (v = vocal level 0..1, 50 ms ramp)
+//   karaoke = AP(L - R) / 2 + LR4(L + R) / 2   (centre cancel, bass below 180 Hz kept)
+//   out     = v * AP(original) + (1 - v) * karaoke   (v = vocal level 0..1, 50 ms ramp)
+// LR4 is a Linkwitz-Riley low-pass at 180 Hz and AP the allpass that matches it
+// (LR4 low-pass + LR4 high-pass = AP). So the centre comes out as LP4 + v * HP4, two
+// parts in phase: every v lands between 0% and 100% with no notch at the crossover, and
+// v = 1 is the original at the same level (its phase turned a little below ~1 kHz).
 //
 // Safety: stdin EOF (LUMEN quit or crashed), SIGINT/SIGTERM/SIGHUP/SIGQUIT, crash signals
 // and exit() all destroy the aggregate device and the tap, which un-mutes the app. If this
@@ -207,6 +211,22 @@ struct Biquad {
         return f
     }
 
+    /// RBJ cookbook allpass. With the same frequency and Q = 1/sqrt(2) it equals the LR4
+    /// low-pass plus the LR4 high-pass, so it delays the dry path exactly like the crossover.
+    static func allPass(frequency: Double, q: Double, sampleRate: Double) -> Biquad {
+        let w0 = 2 * Double.pi * frequency / sampleRate
+        let cosw = cos(w0)
+        let alpha = sin(w0) / (2 * q)
+        let a0 = 1 + alpha
+        var f = Biquad()
+        f.b0 = (1 - alpha) / a0
+        f.b1 = -2 * cosw / a0
+        f.b2 = (1 + alpha) / a0
+        f.a1 = -2 * cosw / a0
+        f.a2 = (1 - alpha) / a0
+        return f
+    }
+
     @inline(__always) mutating func process(_ x: Double) -> Double {
         let y = b0 * x + z1
         z1 = b1 * x - a1 * y + z2
@@ -223,6 +243,8 @@ struct Biquad {
 struct DSPState {
     var lp1 = Biquad()
     var lp2 = Biquad()
+    var apL = Biquad()            // the dry path's allpass, one per channel
+    var apR = Biquad()
     var vocal: Float = 0          // the ramped level (IO thread)
     var vocalTarget: Float = 0    // written by the main thread (one aligned 32-bit store)
     var rampStep: Float = 1.0 / 2400
@@ -242,8 +264,12 @@ struct DSPState {
 func resetDSP(_ st: UnsafeMutablePointer<DSPState>, sampleRate: Double, vocal: Float) {
     let rate = sampleRate > 1000 ? sampleRate : 48000
     var s = DSPState()
-    s.lp1 = Biquad.lowPass(frequency: crossoverHz, q: 0.5.squareRoot() , sampleRate: rate)
+    s.lp1 = Biquad.lowPass(frequency: crossoverHz, q: 0.5.squareRoot(), sampleRate: rate)
     s.lp2 = s.lp1
+    // Must match the low-pass (same frequency and Q): a default Biquad() passes the dry
+    // signal unchanged, and the crossover notch would be back
+    s.apL = Biquad.allPass(frequency: crossoverHz, q: 0.5.squareRoot(), sampleRate: rate)
+    s.apR = s.apL
     s.vocal = vocal
     s.vocalTarget = vocal
     s.rampStep = Float(1.0 / (rampSeconds * rate))
@@ -292,6 +318,8 @@ func karaokeProcess(_ st: UnsafeMutablePointer<DSPState>,
     var v = st.pointee.vocal
     var lp1 = st.pointee.lp1
     var lp2 = st.pointee.lp2
+    var apL = st.pointee.apL
+    var apR = st.pointee.apR
     var acc = st.pointee.accSquares
     var peak = st.pointee.accPeak
 
@@ -311,11 +339,15 @@ func karaokeProcess(_ st: UnsafeMutablePointer<DSPState>,
         } else if v > target {
             v = max(target, v - step)
         }
-        let side = (l - r) * 0.5
+        // The dry path and the side go through the crossover's allpass, so they stay in
+        // phase with the low-passed centre (no notch around 180 Hz between 0% and 100%)
+        let dl = Float(apL.process(Double(l)))
+        let dr = Float(apR.process(Double(r)))
+        let side = (dl - dr) * 0.5
         let bass = Float(lp2.process(lp1.process(Double(l + r) * 0.5)))
         let k = side + bass
-        let oL = v * l + (1 - v) * k
-        let oR = v * r + (1 - v) * k
+        let oL = v * dl + (1 - v) * k
+        let oR = v * dr + (1 - v) * k
 
         var chanBase = 0
         for i in 0..<outCount {
@@ -338,8 +370,12 @@ func karaokeProcess(_ st: UnsafeMutablePointer<DSPState>,
     }
     lp1.flushDenormals()
     lp2.flushDenormals()
+    apL.flushDenormals()
+    apR.flushDenormals()
     st.pointee.lp1 = lp1
     st.pointee.lp2 = lp2
+    st.pointee.apL = apL
+    st.pointee.apR = apR
     st.pointee.vocal = v
 
     let count = st.pointee.accCount + frames
@@ -428,6 +464,11 @@ func defaultOutputDevice() -> AudioObjectID? {
              initial: AudioObjectID(0)).flatMap { $0 == 0 ? nil : $0 }
 }
 
+/// A device's nominal sample rate, 0 if it can't be read.
+func nominalRate(_ device: AudioObjectID) -> Float64 {
+    getValue(device, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)) ?? 0
+}
+
 /// Extra delay of the aggregate device: input + output (device, safety offset, stream, buffer).
 func estimateLatencyMs(_ device: AudioObjectID) -> Int {
     let rate = getValue(device, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)) ?? 0
@@ -487,6 +528,7 @@ final class KaraokeEngine {
     var vocal: Float = 0
     var targets: [AudioObjectID] = []
     var outputUID = ""
+    var outputRate: Float64 = 0     // the output device's rate when the tap was built
     var heardAudio = false
     var silentTicks = 0
     var tick = 0
@@ -623,9 +665,11 @@ final class KaraokeEngine {
         }
         G.aggregateID = agg
 
-        let rate = getValue(agg, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)) ?? 0
-        resetDSP(dsp, sampleRate: rate, vocal: vocal)
+        resetDSP(dsp, sampleRate: nominalRate(agg), vocal: vocal)
+        // The meter starts over with this tap: the last tap's reading must not count as sound
         lastSerial = 0
+        lastMeanSquare = 0
+        lastPeak = 0
 
         var proc: AudioDeviceIOProcID? = nil
         status = AudioDeviceCreateIOProcID(agg, karaokeIOProc, UnsafeMutableRawPointer(dsp), &proc)
@@ -641,6 +685,7 @@ final class KaraokeEngine {
         }
         targets = found
         outputUID = outUID
+        outputRate = nominalRate(outDev) // read after the start, so our own device can't look like a change
         built = true
         heardAudio = false
         silentTicks = 0
@@ -652,6 +697,7 @@ final class KaraokeEngine {
         built = false
         targets = []
         outputUID = ""
+        outputRate = 0
     }
 
     func stop(notify: Bool) {
@@ -679,7 +725,8 @@ final class KaraokeEngine {
         }
     }
 
-    /// Re-create the tap when the app's processes or the default output device changed.
+    /// Re-create the tap when the app's processes, the default output device or its sample
+    /// rate changed (the filters and the ramp are made for one rate).
     func recheck() {
         guard active, !awaitingPermission else { return }
         let found = findTargets(bundleId)
@@ -691,8 +738,14 @@ final class KaraokeEngine {
             return
         }
         var uid = ""
-        if let dev = defaultOutputDevice() { uid = getString(dev, kAudioDevicePropertyDeviceUID) ?? "" }
-        if built && found == targets && uid == outputUID { return }
+        var rate: Float64 = 0
+        if let dev = defaultOutputDevice() {
+            uid = getString(dev, kAudioDevicePropertyDeviceUID) ?? ""
+            rate = nominalRate(dev)
+        }
+        // Same device at a new rate (Audio MIDI Setup, a headset changing profile)
+        let rateChanged = rate > 0 && outputRate > 0 && rate != outputRate
+        if built && found == targets && uid == outputUID && !rateChanged { return }
         teardown()
         do {
             try build(found)
@@ -720,12 +773,13 @@ final class KaraokeEngine {
         guard active, built else { return }
         let serial = dsp.pointee.publishSerial
         if serial != lastSerial {
+            // A fresh reading from the IO thread (none while the IOProc isn't running)
             lastSerial = serial
             lastMeanSquare = dsp.pointee.publishedMeanSquare
             lastPeak = dsp.pointee.publishedPeak
+            let db = lastMeanSquare > 1e-16 ? 10 * log10(lastMeanSquare) : -160
+            emit(["event": "level", "rmsDb": (db * 10).rounded() / 10])
         }
-        let db = lastMeanSquare > 1e-16 ? 10 * log10(lastMeanSquare) : -160
-        emit(["event": "level", "rmsDb": (db * 10).rounded() / 10])
         // Pure digital silence while the app is playing, and never any sound since the tap
         // was made: no permission or a protected stream. Give the app its sound back.
         if lastPeak > 0 {
@@ -928,16 +982,46 @@ func runSelfTest() -> Int32 {
     func sine(_ hz: Double, _ i: Int, _ amp: Double = 0.5) -> Float { Float(amp * sin(2 * Double.pi * hz * Double(i) / rate)) }
     func ratioDb(_ out: Double, _ inp: Double) -> Double { 20 * log10(max(out, 1e-12) / max(inp, 1e-12)) }
 
-    // Filter: unity DC gain, LR4 response
+    // Filters: unity DC gain (the low-pass and its matching allpass)
     let lp = Biquad.lowPass(frequency: crossoverHz, q: 0.5.squareRoot(), sampleRate: rate)
     expect(abs((lp.b0 + lp.b1 + lp.b2) / (1 + lp.a1 + lp.a2) - 1) < 1e-9, "biquad: unity DC gain")
+    let ap = Biquad.allPass(frequency: crossoverHz, q: 0.5.squareRoot(), sampleRate: rate)
+    expect(abs((ap.b0 + ap.b1 + ap.b2) / (1 + ap.a1 + ap.a2) - 1) < 1e-9, "allpass: unity DC gain")
 
-    // Vocals 100%: the original, untouched
+    // Vocals 100%: the original (its phase turned by the allpass, its level unchanged)
     let pass = run(vocal: 1, blocks: 40) { i in (sine(440, i), sine(660, i, 0.3)) }
     expect(abs(ratioDb(pass.1, pass.0)) < 3 && pass.2 > 0, "mix: v=1 keeps both channels")
-    var identical = true
-    for f in 0..<frames where outData[f * 2] != inData[f * 2] || outData[f * 2 + 1] != inData[f * 2 + 1] { identical = false }
-    expect(identical, "mix: v=1 output equals input")
+    // ...flat at every frequency, each channel on its own side (the stereo image is kept)
+    for hz in [40.0, 120.0, 180.0, 300.0, 1000.0, 5000.0] {
+        let onL = run(vocal: 1, blocks: 80) { i in (sine(hz, i), 0) }
+        let onR = run(vocal: 1, blocks: 80) { i in (0, sine(hz, i)) }
+        let lDb = ratioDb(onL.1, onL.0 * 2.0.squareRoot()) // input RMS counts the silent channel
+        let rDb = ratioDb(onR.2, onR.0 * 2.0.squareRoot())
+        expect(abs(lDb) < 0.1 && abs(rDb) < 0.1 && onL.2 == 0 && onR.1 == 0,
+               "mix: v=1 is flat at \(Int(hz)) Hz (\(lDb), \(rDb) dB)")
+    }
+
+    // Between 0% and 100% the centre's level moves smoothly: no notch at the crossover.
+    // (Without the allpass, a centred 180 Hz tone vanished completely at Vocals 33%.)
+    for hz in [140.0, 180.0, 250.0] {
+        func centredDb(_ v: Float) -> Double {
+            let m = run(vocal: v, blocks: 80) { i in let s = sine(hz, i); return (s, s) }
+            return ratioDb(m.1, m.0)
+        }
+        let low = centredDb(0)
+        let high = centredDb(1)
+        var previous = low
+        for v: Float in [0.25, 1.0 / 3.0, 0.5, 0.75] {
+            let db = centredDb(v)
+            expect(db >= low - 0.1 && db <= high + 0.1 && db >= previous - 0.1,
+                   "mix: centred \(Int(hz)) Hz at v=\(v) lies between the ends (\(db) dB; \(low)..\(high))")
+            previous = db
+        }
+    }
+    let notch33 = run(vocal: 1.0 / 3.0, blocks: 80) { i in let s = sine(crossoverHz, i); return (s, s) }
+    let notch50 = run(vocal: 0.5, blocks: 80) { i in let s = sine(crossoverHz, i); return (s, s) }
+    expect(ratioDb(notch33.1, notch33.0) >= -6 && ratioDb(notch50.1, notch50.0) >= -6,
+           "mix: centred 180 Hz at v=1/3 and v=1/2 stays above -6 dB (\(ratioDb(notch33.1, notch33.0)), \(ratioDb(notch50.1, notch50.0)))")
 
     // Vocals 0%: a centred 1 kHz "voice" is removed
     let centre = run(vocal: 0, blocks: 80) { i in let s = sine(1000, i); return (s, s) }
@@ -970,28 +1054,36 @@ func runSelfTest() -> Int32 {
         expect(abs(st.pointee.vocal - (1 - perBlock)) < 1e-3, "ramp: down too")
     }
 
-    // Output layouts: mono, non-interleaved, multichannel, no input
+    // Output layouts: mono, non-interleaved, multichannel, no input. A steady (DC) input
+    // at v=1, after the allpass has settled (its DC gain is 1): the output is the input.
     resetDSP(st, sampleRate: rate, vocal: 1)
     for f in 0..<frames { inData[f * 2] = 1; inData[f * 2 + 1] = 0.5 }
     do {
+        let settle = stereoOut(2)
+        defer { free(settle.unsafeMutablePointer) }
+        for _ in 0..<40 { karaokeProcess(st, inList, settle) } // about 0.4 s
+        func near(_ a: Float, _ b: Float) -> Bool { abs(a - b) < 1e-5 }
+
         let mono = AudioBufferList.allocate(maximumBuffers: 1)
         defer { free(mono.unsafeMutablePointer) }
         mono[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(frames * 4), mData: UnsafeMutableRawPointer(outData))
         karaokeProcess(st, inList, mono)
-        expect(abs(outData[7] - 0.75) < 1e-6, "layout: mono output is (L + R) / 2")
+        expect(near(outData[7], 0.75), "layout: mono output is (L + R) / 2 (\(outData[7]))")
 
         let split = AudioBufferList.allocate(maximumBuffers: 2)
         defer { free(split.unsafeMutablePointer) }
         split[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(frames * 4), mData: UnsafeMutableRawPointer(outData))
         split[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(frames * 4), mData: UnsafeMutableRawPointer(outData2))
         karaokeProcess(st, inList, split)
-        expect(outData[9] == 1 && outData2[9] == 0.5, "layout: non-interleaved L / R")
+        expect(near(outData[9], 1) && near(outData2[9], 0.5), "layout: non-interleaved L / R")
 
         let quad = stereoOut(4)
         defer { free(quad.unsafeMutablePointer) }
         karaokeProcess(st, inList, quad)
-        expect(outData[4 * 3] == 1 && outData[4 * 3 + 1] == 0.5 && outData[4 * 3 + 2] == 0 && outData[4 * 3 + 3] == 0, "layout: extra channels silent")
+        expect(near(outData[4 * 3], 1) && near(outData[4 * 3 + 1], 0.5) && outData[4 * 3 + 2] == 0 && outData[4 * 3 + 3] == 0, "layout: extra channels silent")
 
+        // No input from the start (fresh filters, nothing left ringing): silence
+        resetDSP(st, sampleRate: rate, vocal: 1)
         let noInput = AudioBufferList.allocate(maximumBuffers: 1)
         defer { free(noInput.unsafeMutablePointer) }
         noInput[0] = AudioBuffer(mNumberChannels: 0, mDataByteSize: 0, mData: nil)

@@ -385,6 +385,16 @@ function createMacKaraoke(deps) {
     return snapshot();
   }
 
+  // Main loads the settings after creating the controller: while karaoke is off, the
+  // popover's Vocals level follows the saved setting (a running helper keeps its own)
+  function refreshVocal() {
+    if (!session) {
+      const v = sanitizeVocal(getVocal());
+      if (v !== undefined) state.vocal = v;
+    }
+    return snapshot();
+  }
+
   // A reason karaoke can't start that main worked out itself (e.g. System Media unknown)
   function reportError(error) {
     return publish({ running: false, starting: false, waiting: false, error: { code: String(error.code), message: String(error.message || "") } });
@@ -400,6 +410,7 @@ function createMacKaraoke(deps) {
     start,
     stop,
     setVocal,
+    refreshVocal,
     reportError,
     shutdown,
     getState: snapshot,

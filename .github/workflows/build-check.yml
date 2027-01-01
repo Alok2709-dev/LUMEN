@@ -73,12 +73,14 @@ jobs:
           ICON="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconFile" "$APP/Contents/Info.plist")"
           echo "Icon file: $ICON"
           # The bundle must carry LUMEN's Sound Sun icon, not Electron's default
-          cmp "$APP/Contents/Resources/${ICON%.icns}.icns" build/icon.icns && echo "App icon: LUMEN icon.icns"
+          # (bash -e ignores a failure before && or in a pipe: every check fails the step itself)
+          cmp "$APP/Contents/Resources/${ICON%.icns}.icns" build/icon.icns || { echo "The app icon is not build/icon.icns"; exit 1; }
+          echo "App icon: LUMEN icon.icns"
           # LUMEN 4.3 — Karaoke: the helper ships inside the app, universal and signed
           HELPER="$APP/Contents/Resources/lumen-karaoke"
           test -x "$HELPER" || { echo "lumen-karaoke is missing from the app"; exit 1; }
           echo "Karaoke helper archs: $(lipo -archs "$HELPER")"
-          lipo -archs "$HELPER" | grep -q arm64 && lipo -archs "$HELPER" | grep -q x86_64
+          lipo "$HELPER" -verify_arch arm64 x86_64 || { echo "lumen-karaoke is not universal"; exit 1; }
           codesign --verify --strict --verbose=2 "$HELPER"
           codesign -dv "$HELPER" 2>&1 | grep -E "Identifier|Signature|flags" || true
           "$HELPER" --version
@@ -90,6 +92,27 @@ jobs:
           echo "$OUT" | grep -q '"event":"ready"'
           test "$(echo "$OUT" | grep -c '"code":"invalid"')" -eq 3
           echo "$OUT" | grep -q '"event":"stopped"'
+          # The update zip 4.2 users install unpacks to a signed app with a working helper
+          ZIP="$(ls release/LUMEN-*-mac.zip | head -1)"
+          UNZIPPED="$(mktemp -d)"
+          ditto -x -k "$ZIP" "$UNZIPPED"
+          ZHELPER="$UNZIPPED/LUMEN.app/Contents/Resources/lumen-karaoke"
+          test -x "$ZHELPER" || { echo "lumen-karaoke is missing or not executable in $ZIP"; exit 1; }
+          codesign --verify --strict "$ZHELPER"
+          "$ZHELPER" --selftest > /dev/null || { echo "lumen-karaoke from $ZIP fails its self-test"; exit 1; }
+          codesign --verify --deep --strict "$UNZIPPED/LUMEN.app"
+          echo "Update zip: $ZIP unpacks to a signed app with a working karaoke helper"
+          # Electron fuses: no running LUMEN as plain Node (it holds the audio recording permission)
+          node -e '
+            const { getCurrentFuseWire, FuseV1Options } = require("@electron/fuses");
+            const STATES = { 48: "disabled", 49: "enabled", 114: "removed" }; // wire bytes "0", "1", "r"
+            const mustBeOff = ["RunAsNode", "EnableNodeOptionsEnvironmentVariable", "EnableNodeCliInspectArguments"];
+            getCurrentFuseWire(process.argv[1]).then((wire) => {
+              for (const name of mustBeOff) console.log(`Fuse ${name}: ${STATES[wire[FuseV1Options[name]]] || wire[FuseV1Options[name]]}`);
+              const on = mustBeOff.filter((name) => wire[FuseV1Options[name]] !== 48);
+              if (on.length) { console.error("Fuses not disabled: " + on.join(", ")); process.exit(1); }
+            }).catch((err) => { console.error(err); process.exit(1); });
+          ' "$APP"
           cat release/latest-mac.yml
 
       - name: macOS Smoke Tests (real AppKit / AppleScript)

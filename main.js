@@ -218,6 +218,8 @@ function loadSettings() {
     if (!FRAME_RATE_MODES.includes(settings.frameRateMode)) settings.frameRateMode = "auto";
     // LUMEN 4.2 — Hinglish lyrics
     if (!LYRIC_ROMANIZE_MODES.includes(settings.lyricRomanize)) settings.lyricRomanize = "off";
+    // LUMEN 4.3 — Karaoke: the Vocals level (0..1)
+    settings.karaokeVocal = MacKaraoke.sanitizeVocal(settings.karaokeVocal) ?? 0;
 
     // Safety: Always start in clickable, interactive Desktop window mode on launch
     settings.mode = "desktop";
@@ -332,7 +334,11 @@ function createWindow() {
     }
   });
 
+  // LUMEN 4.3 — Karaoke: with no window (Cmd+W on macOS, where LUMEN keeps running) or a
+  // crashed page there is no 🎤 to turn it off and System Media isn't followed: stop it
+  win.webContents.on("render-process-gone", () => karaokeOnWindowGone());
   win.on("closed", () => {
+    karaokeOnWindowGone();
     win = null;
   });
 }
@@ -1994,7 +2000,8 @@ ipcMain.on("sleep:state", (event, raw) => {
 // output while tapped and plays a centre-cancelled mix. Karaoke always starts off; only
 // the vocal level is a setting (karaokeVocal, 0..1). The renderer names a music service,
 // never a bundle ID. Karaoke stops when the service changes, when System Media moves to
-// another app, when the helper dies (no automatic restart) and when LUMEN quits.
+// another app, when the helper dies (no automatic restart), when the window closes or its
+// page crashes, when the sleep timer fires and when LUMEN quits.
 
 const MacKaraoke = require("./mac-karaoke");
 Object.assign(SETTINGS_VALIDATORS, { karaokeVocal: MacKaraoke.sanitizeVocal });
@@ -2028,7 +2035,7 @@ function flushKaraokeVocal() {
   saveSettings();
 }
 
-MacKaraoke.registerKaraokeIpc({
+const karaokeIpc = MacKaraoke.registerKaraokeIpc({
   ipcMain,
   karaoke,
   getWindow: () => win,
@@ -2043,6 +2050,22 @@ MacKaraoke.registerKaraokeIpc({
     karaokeVocalSaveTimer = setTimeout(flushKaraokeVocal, 600);
     if (typeof karaokeVocalSaveTimer.unref === "function") karaokeVocalSaveTimer.unref();
   }
+});
+
+// No window or no page any more (closed, renderer crashed): nothing can show or stop it
+function karaokeOnWindowGone() {
+  if (karaoke.isActive()) karaoke.stop();
+}
+
+// The sleep timer paused the music (or found nothing playing): the listener is going to
+// sleep, so karaoke lets go of the music app and the audio hardware too
+function karaokeOnSleepTimerFired() {
+  if (karaoke.isActive()) karaoke.stop();
+}
+
+ipcMain.on("sleep:fired", (event) => {
+  if (!karaokeIpc.isLumenSender(event)) return;
+  karaokeOnSleepTimerFired();
 });
 
 // settings:save — a different music service than the one karaoke follows stops it
@@ -2312,6 +2335,7 @@ app.on("second-instance", (_event, argv) => {
 app.whenReady().then(() => {
   if (!gotSingleInstanceLock) return;
   loadSettings();
+  karaoke.refreshVocal(); // LUMEN 4.3: the popover shows the saved Vocals level from the start
 
   // LUMEN started from a jump list entry: open straight in that mode. A PRO mode
   // after the trial falls back to desktop with the usual unlock message.
@@ -2461,6 +2485,8 @@ module.exports = {
     karaoke,
     karaokeNoteMediaDevice,
     karaokeOnServiceChange,
+    karaokeOnWindowGone,
+    karaokeOnSleepTimerFired,
     getSettings: () => settings
   }
 };

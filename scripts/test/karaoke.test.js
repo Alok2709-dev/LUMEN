@@ -390,6 +390,21 @@ test("start reads the saved vocal level; bad targets are refused", () => {
   assert.equal(bad.spawned.length, 0);
 });
 
+test("refreshVocal: while off, the state follows the saved level (main loads settings later)", () => {
+  const env = setup({ vocal: undefined });
+  assert.equal(env.k.getState().vocal, 0, "created before the settings are loaded");
+  env.setVocalSetting(0.6);
+  assert.equal(env.k.refreshVocal().vocal, 0.6);
+  assert.equal(env.k.getState().vocal, 0.6);
+  env.setVocalSetting("junk");
+  assert.equal(env.k.refreshVocal().vocal, 0.6, "a bad setting keeps the last good level");
+  // A running helper keeps the level it was started with / last sent
+  startRunning(env);
+  env.setVocalSetting(0.2);
+  assert.equal(env.k.refreshVocal().vocal, 0.6);
+  assert.equal(env.children[0].commands().filter((c) => c.cmd === "vocal").length, 0, "nothing sent to the helper");
+});
+
 test("stop with a reason shows it (e.g. the playing app changed)", () => {
   const env = setup();
   startRunning(env);

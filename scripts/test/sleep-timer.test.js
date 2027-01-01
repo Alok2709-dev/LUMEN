@@ -360,7 +360,7 @@ test("no pause when already paused: the fire reports playing false", () => {
 
 function makeController(opts = {}) {
   const clock = fakeClock();
-  const log = { pause: 0, toasts: [], dim: [], reports: [] };
+  const log = { pause: 0, toasts: [], dim: [], reports: [], fires: [] };
   let pb = opts.playback || playing("a|x");
   const c = S.createController({
     now: clock.now,
@@ -374,10 +374,48 @@ function makeController(opts = {}) {
     },
     toast: (t) => log.toasts.push(t),
     setDimmed: (on) => log.dim.push(on),
-    report: (r) => log.reports.push(r)
+    report: (r) => log.reports.push(r),
+    onFire: opts.onFire === null ? undefined : (info, done) => {
+      log.fires.push({ info, done });
+      if (opts.onFireThrows) throw new Error("listener broke");
+    }
   });
   return { c, clock, log, setPlayback: (p) => { pb = p; } };
 }
+
+test("controller: onFire hears each fire once, with a promise of how it ended (4.3 karaoke)", async () => {
+  const { c, clock, log } = makeController();
+  c.step();
+  c.set(15);
+  walk(clock, 15 * MIN, () => c.step());
+  assert.equal(log.fires.length, 1);
+  assert.equal(log.fires[0].info.reason, "timer");
+  assert.equal(await log.fires[0].done, "paused");
+  const idle = makeController({ playback: paused("a|x") });
+  idle.c.step();
+  idle.c.set(15);
+  walk(idle.clock, 15 * MIN, () => idle.c.step());
+  assert.equal(await idle.log.fires[0].done, "idle");
+  const failing = makeController({ pauseFails: true });
+  failing.c.step();
+  failing.c.set(15);
+  walk(failing.clock, 15 * MIN, () => failing.c.step());
+  assert.equal(await failing.log.fires[0].done, "failed");
+});
+
+test("controller: a throwing onFire listener doesn't stop the pause, or an optional one missing", async () => {
+  const broken = makeController({ onFireThrows: true });
+  broken.c.step();
+  broken.c.set(15);
+  walk(broken.clock, 15 * MIN, () => broken.c.step());
+  assert.equal(await broken.c.lastFire(), "paused");
+  assert.equal(broken.log.pause, 1);
+  const none = makeController({ onFire: null });
+  none.c.step();
+  none.c.set(15);
+  walk(none.clock, 15 * MIN, () => none.c.step());
+  assert.equal(await none.c.lastFire(), "paused");
+});
 
 test("controller: when it fires it pauses a playing service once, dims, and toasts", async () => {
   const { c, clock, log } = makeController();

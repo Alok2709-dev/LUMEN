@@ -1,4 +1,4 @@
-# LUMEN 4.2 by Alok Shukla — "Search & Share" Edition
+# LUMEN 4.3 by Alok Shukla — "Sing-Along" Edition
 
 > A cinematic desktop music companion for Windows 10/11 and macOS featuring **Reel 3D Kinetic Lyrics**, the new **Cosmic Constellation** lyrics theme, **Chameleon album-art glow**, a **Dynamic Pill** around the MacBook notch, **Music-Reactive Screen Perimeter Glow**, **Transparent Fullscreen Overlay (Everywhere Mode)**, and **Spotify, Apple Music & zero-setup System Media** playback sync.
 
@@ -16,7 +16,7 @@ Sing over the song you are already playing. Click the 🎤 button in the player 
 - The **Vocals** slider goes from 100% (the original song) to 0% (no centre vocals). LUMEN remembers where you leave it. Karaoke itself always starts off.
 - The popover shows the app it is listening to and the extra audio delay (usually a few tens of ms; Bluetooth headphones add more).
 - The first time, macOS asks to let LUMEN record system audio. If you said no, the popover has a button that opens **System Settings ➔ Privacy & Security ➔ Screen & System Audio Recording**. Turn LUMEN on there, then quit and reopen LUMEN.
-- Stopping karaoke, changing the music service, or quitting LUMEN gives the app its own sound back right away. The audio never leaves your Mac.
+- Stopping karaoke, changing the music service, closing LUMEN's window or quitting LUMEN gives the app its own sound back right away. When the sleep timer pauses the music, karaoke turns off too. The audio never leaves your Mac.
 
 **Honest limits**
 - **Mac only, macOS 14.2 or newer.** The button does not appear on Windows or older macOS.
