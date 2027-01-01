@@ -81,5 +81,14 @@ contextBridge.exposeInMainWorld("lumen", {
   // LUMEN 4.2 — Sleep timer: the tray sets it ("off" | "15".."60" | "end-of-song" | "tick"),
   // the renderer reports its state back so the tray stays in sync
   onSleepTimerCommand: (callback) => ipcRenderer.on("sleep:command", (_e, command) => callback(command)),
-  reportSleepTimer: (state) => ipcRenderer.send("sleep:state", state)
+  reportSleepTimer: (state) => ipcRenderer.send("sleep:state", state),
+
+  // LUMEN 4.3 — Karaoke (Lite, macOS 14.2+): main maps the music service to the app and
+  // owns the native helper; state = { supported, running, starting, waiting, vocal, latencyMs, app, error }
+  karaokeStatus: () => ipcRenderer.invoke("karaoke:status"),
+  karaokeStart: (req) => ipcRenderer.invoke("karaoke:start", req),
+  karaokeStop: () => ipcRenderer.invoke("karaoke:stop"),
+  karaokeSetVocal: (value) => ipcRenderer.invoke("karaoke:set-vocal", value),
+  karaokeOpenPrivacySettings: () => ipcRenderer.invoke("karaoke:open-privacy-settings"),
+  onKaraokeState: (callback) => ipcRenderer.on("karaoke:state", (_e, state) => callback(state))
 });

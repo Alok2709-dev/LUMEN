@@ -1053,6 +1053,9 @@ ipcMain.handle("settings:save", (_e, patch) => {
 
   Object.assign(settings, clean);
 
+  // LUMEN 4.3 — Karaoke: a new music service stops karaoke
+  if ("musicService" in clean) karaokeOnServiceChange(clean.musicService);
+
   // LUMEN 4.2 — Search & Play: the global search shortcut follows its setting
   if ("searchGlobalShortcut" in clean) registerSearchShortcut();
 
@@ -1667,6 +1670,7 @@ ipcMain.handle("media:current", async () => {
   if (!bridge) return { connected: false, service: "universal", error: mediaBridgeLoadError };
   try {
     const res = await bridge.getCurrent();
+    karaokeNoteMediaDevice(res); // LUMEN 4.3 — Karaoke: System Media's app
     if (process.platform === "darwin" && res && res.connected && res.track && !res.image && res.device === "Apple Music") {
       return await withAppleMusicArtwork(res, { track: res.track, artist: res.artist, album: res.album });
     }
@@ -1982,6 +1986,95 @@ ipcMain.on("sleep:state", (event, raw) => {
   if (win && !win.isDestroyed() && event && event.sender && event.sender !== win.webContents) return;
   applySleepTimerReport(raw);
 });
+
+// ----------------------------------------------------
+// LUMEN 4.3 — Karaoke (Lite, macOS 14.2+): mac-karaoke.js + native/mac-karaoke
+// ----------------------------------------------------
+// The lumen-karaoke helper taps the music app (Core Audio process tap), mutes its own
+// output while tapped and plays a centre-cancelled mix. Karaoke always starts off; only
+// the vocal level is a setting (karaokeVocal, 0..1). The renderer names a music service,
+// never a bundle ID. Karaoke stops when the service changes, when System Media moves to
+// another app, when the helper dies (no automatic restart) and when LUMEN quits.
+
+const MacKaraoke = require("./mac-karaoke");
+Object.assign(SETTINGS_VALIDATORS, { karaokeVocal: MacKaraoke.sanitizeVocal });
+
+let karaokeMediaDevice = ""; // System Media: the app playing now ("Spotify" | "Apple Music")
+let karaokeVocalSaveTimer = null;
+
+const karaoke = MacKaraoke.createMacKaraoke({
+  spawn: require("child_process").spawn,
+  platform: process.platform,
+  osRelease: (() => {
+    try {
+      return os.release();
+    } catch {
+      return "";
+    }
+  })(),
+  helperPath: MacKaraoke.helperPath({ isPackaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: __dirname }),
+  fileExists: (file) => fs.existsSync(file),
+  getVocal: () => MacKaraoke.sanitizeVocal(settings.karaokeVocal) ?? 0,
+  onState: (st) => {
+    if (win && !win.isDestroyed()) win.webContents.send("karaoke:state", st);
+  },
+  log: (...args) => console.warn("Karaoke notice:", ...args)
+});
+
+function flushKaraokeVocal() {
+  if (!karaokeVocalSaveTimer) return;
+  clearTimeout(karaokeVocalSaveTimer);
+  karaokeVocalSaveTimer = null;
+  saveSettings();
+}
+
+MacKaraoke.registerKaraokeIpc({
+  ipcMain,
+  karaoke,
+  getWindow: () => win,
+  getService: () => settings.musicService || "",
+  getNowPlayingDevice: () => karaokeMediaDevice,
+  openExternal: (url) => shell.openExternal(url),
+  platform: process.platform,
+  // The slider sends many values while it moves: keep the newest, write the file once
+  onVocalChanged: (v) => {
+    settings.karaokeVocal = v;
+    if (karaokeVocalSaveTimer) clearTimeout(karaokeVocalSaveTimer);
+    karaokeVocalSaveTimer = setTimeout(flushKaraokeVocal, 600);
+    if (typeof karaokeVocalSaveTimer.unref === "function") karaokeVocalSaveTimer.unref();
+  }
+});
+
+// settings:save — a different music service than the one karaoke follows stops it
+function karaokeOnServiceChange(service) {
+  const st = karaoke.getState();
+  if ((st.running || st.starting) && st.service && st.service !== service) karaoke.stop();
+}
+
+// media:current — remember System Media's app; stop if the music moved to another app
+function karaokeNoteMediaDevice(res) {
+  if (!res || !res.connected || typeof res.device !== "string" || !res.device) return;
+  karaokeMediaDevice = res.device;
+  const st = karaoke.getState();
+  if (!(st.running || st.starting) || st.service !== "universal" || !res.playing) return;
+  const bundle = MacKaraoke.bundleForDevice(res.device);
+  if (bundle && karaoke.activeBundleId() && bundle !== karaoke.activeBundleId()) {
+    karaoke.stop({
+      error: {
+        code: "app-changed",
+        message: `Karaoke stopped because the music moved to ${res.device}. Turn it on again to sing along.`
+      }
+    });
+  }
+}
+
+// Never leave the music app muted: the helper cleans up on SIGTERM / stdin EOF
+app.on("before-quit", () => karaoke.shutdown());
+app.on("will-quit", () => {
+  karaoke.shutdown();
+  flushKaraokeVocal();
+});
+// ---------------- end LUMEN 4.3 — Karaoke ----------------
 
 // ----------------------------------------------------
 // AUTO-UPDATER CONFIGURATION (GitHub Releases)
@@ -2363,6 +2456,11 @@ module.exports = {
     getPowerState: () => ({ onBattery: onBatteryPower }),
     // LUMEN 4.2 — Sleep timer
     sleepTimerTrayItem,
-    getSleepTimerState: () => ({ ...sleepTimerState })
+    getSleepTimerState: () => ({ ...sleepTimerState }),
+    // LUMEN 4.3 — Karaoke
+    karaoke,
+    karaokeNoteMediaDevice,
+    karaokeOnServiceChange,
+    getSettings: () => settings
   }
 };

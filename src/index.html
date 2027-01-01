@@ -21,6 +21,8 @@
   <link rel="stylesheet" href="search-palette.css">
   <!-- LUMEN 4.2 — Lyric card: right-click / C menu -->
   <link rel="stylesheet" href="lyric-card.css">
+  <!-- LUMEN 4.3 — Karaoke (Lite, macOS 14.2+) -->
+  <link rel="stylesheet" href="karaoke.css">
 </head>
 <body class="mode-desktop">
   <div class="app-container" id="appContainer">
@@ -190,6 +192,9 @@
             <svg viewBox="0 0 24 24" class="icon"><path d="M12 2v20M17 5v14M7 8v8M22 10v4M2 10v4"/></svg>
           </button>
 
+          <!-- LUMEN 4.3 — Karaoke: shown on macOS 14.2+ only (src/karaoke.js) -->
+          <button type="button" class="ctl-btn karaoke-btn" id="karaokeBtn" title="Karaoke (V)" aria-label="Karaoke" hidden><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><line x1="12" y1="17.5" x2="12" y2="21"/><line x1="8.5" y1="21" x2="15.5" y2="21"/></svg></button>
+
           <button class="ctl-btn" id="quickSettingsBtn" title="Settings Panel">
             <svg viewBox="0 0 24 24" class="icon"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
@@ -217,6 +222,8 @@
           <button class="hud-btn hud-play" id="hudPlay">▶</button>
           <button class="hud-btn" id="hudNext">⏭</button>
           <button class="hud-pill" id="hudClickThroughToggle">CLICK-THROUGH: OFF</button>
+          <!-- LUMEN 4.3 — Karaoke -->
+          <button type="button" class="hud-btn karaoke-btn" id="hudKaraokeBtn" title="Karaoke (V)" aria-label="Karaoke" hidden><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><line x1="12" y1="17.5" x2="12" y2="21"/><line x1="8.5" y1="21" x2="15.5" y2="21"/></svg></button>
           <button class="hud-btn" id="hudSettings">⚙</button>
           <button class="hud-btn" id="hudExit">✕</button>
         </div>
@@ -865,6 +872,8 @@
   <script src="lyric-card.js"></script>
   <!-- LUMEN 4.2 — Sleep timer -->
   <script src="sleep-timer.js"></script>
+  <!-- LUMEN 4.3 — Karaoke (before renderer.js, which wires it up) -->
+  <script src="karaoke.js"></script>
   <script src="chameleon.js"></script>
   <script src="pill.js"></script>
   <script src="renderer.js"></script>
