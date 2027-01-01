@@ -428,7 +428,7 @@ func runTap(_ opt: RunOptions) throws {
     }
 
     // 3. Create the process tap: stereo mixdown, original output muted while we read it.
-    let desc = CATapDescription(stereoMixdownOfProcesses: targets.map { NSNumber(value: $0) })
+    let desc = CATapDescription(stereoMixdownOfProcesses: targets)
     desc.name = "LUMEN karaoke spike"
     desc.uuid = UUID()
     desc.muteBehavior = .mutedWhenTapped
