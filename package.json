@@ -12,8 +12,9 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win nsis",
-    "dist:mac": "electron-builder --mac",
-    "dist:all": "electron-builder -mw",
+    "build:karaoke": "bash native/mac-karaoke/build.sh",
+    "dist:mac": "npm run build:karaoke && electron-builder --mac",
+    "dist:all": "npm run build:karaoke && electron-builder -mw",
     "pack": "electron-builder --dir"
   },
   "dependencies": {
@@ -46,6 +47,7 @@
       "win-taskbar.js",
       "search-service.js",
       "lyric-card-main.js",
+      "mac-karaoke.js",
       "preload.js",
       "src/**/*",
       "package.json"
@@ -80,8 +82,16 @@
       "identity": "-",
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
+      "extraResources": [
+        {
+          "from": "build/native/lumen-karaoke",
+          "to": "lumen-karaoke"
+        }
+      ],
+      "x64ArchFiles": "Contents/Resources/lumen-karaoke",
       "extendInfo": {
-        "NSAppleEventsUsageDescription": "LUMEN reads the song playing in Spotify or Music to show synced lyrics and to control playback."
+        "NSAppleEventsUsageDescription": "LUMEN reads the song playing in Spotify or Music to show synced lyrics and to control playback.",
+        "NSAudioCaptureUsageDescription": "LUMEN Karaoke plays the song your music app is playing with the vocals turned down. The audio stays on your Mac."
       }
     },
     "dmg": {

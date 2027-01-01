@@ -37,7 +37,16 @@ jobs:
       - name: Install Dependencies
         run: npm install
 
-      - name: Unit Tests (search, Hinglish, lyric card, sleep timer)
+      # LUMEN 4.3 — Karaoke: the native helper (built first: electron-builder ships it)
+      - name: Build Karaoke helper (macOS)
+        if: matrix.os == 'macos-latest'
+        run: |
+          xcrun swiftc --version
+          npm run build:karaoke
+          build/native/lumen-karaoke --version
+          build/native/lumen-karaoke --selftest
+
+      - name: Unit Tests (search, Hinglish, lyric card, sleep timer, karaoke)
         shell: bash
         run: node --test scripts/test/*.test.js
 
@@ -65,6 +74,22 @@ jobs:
           echo "Icon file: $ICON"
           # The bundle must carry LUMEN's Sound Sun icon, not Electron's default
           cmp "$APP/Contents/Resources/${ICON%.icns}.icns" build/icon.icns && echo "App icon: LUMEN icon.icns"
+          # LUMEN 4.3 — Karaoke: the helper ships inside the app, universal and signed
+          HELPER="$APP/Contents/Resources/lumen-karaoke"
+          test -x "$HELPER" || { echo "lumen-karaoke is missing from the app"; exit 1; }
+          echo "Karaoke helper archs: $(lipo -archs "$HELPER")"
+          lipo -archs "$HELPER" | grep -q arm64 && lipo -archs "$HELPER" | grep -q x86_64
+          codesign --verify --strict --verbose=2 "$HELPER"
+          codesign -dv "$HELPER" 2>&1 | grep -E "Identifier|Signature|flags" || true
+          "$HELPER" --version
+          "$HELPER" --selftest
+          /usr/libexec/PlistBuddy -c "Print :NSAudioCaptureUsageDescription" "$APP/Contents/Info.plist"
+          # Protocol smoke test: ready, bad input refused, exits on stdin EOF (no audio needed)
+          OUT="$(printf '{"cmd":"explode"}\nnot json\n{"cmd":"start","bundleId":"bad id"}\n{"cmd":"stop"}\n' | perl -e 'alarm 20; exec @ARGV' "$HELPER")"
+          echo "$OUT"
+          echo "$OUT" | grep -q '"event":"ready"'
+          test "$(echo "$OUT" | grep -c '"code":"invalid"')" -eq 3
+          echo "$OUT" | grep -q '"event":"stopped"'
           cat release/latest-mac.yml
 
       - name: macOS Smoke Tests (real AppKit / AppleScript)
