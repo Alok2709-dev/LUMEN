@@ -1698,7 +1698,7 @@ function runDemoProgress() {
 const BATTERY_FRAME_MS = 1000 / 60;
 const MAX_VISUAL_DT_MS = 100;
 let constellationActive = false;
-let appVersion = "4.2.0";
+let appVersion = "4.3.0";
 
 // ----------------------------------------------------
 // BATTERY-AWARE REFRESH RATE & ADAPTIVE QUALITY (LUMEN 4.1)
@@ -2335,7 +2335,8 @@ function setupEventListeners() {
     });
     el.addEventListener("pointerleave", () => {
       if (everywherePointerIn === el) everywherePointerIn = null;
-      if (settings.mode === "everywhere" && settings.clickThrough && !toastHoldsPointer) {
+      // LUMEN 4.3: the karaoke popover keeps the mouse while it is open
+      if (settings.mode === "everywhere" && settings.clickThrough && !toastHoldsPointer && !(karaoke && karaoke.isOpen())) {
         window.lumen.setIgnoreMouse(true);
       }
     });
@@ -2877,6 +2878,16 @@ function initSleepTimer() {
     report: (state) => {
       if (typeof window.lumen.reportSleepTimer === "function") window.lumen.reportSleepTimer(state);
     },
+    // LUMEN 4.3 — Karaoke: once the music is paused (or nothing was playing), main stops
+    // karaoke too, so the music app and the audio hardware can rest overnight. Not after a
+    // failed pause: the song would go on with its vocals back.
+    onFire: (_info, done) => {
+      Promise.resolve(done).then((result) => {
+        if ((result === "paused" || result === "idle") && typeof window.lumen.reportSleepTimerFired === "function") {
+          window.lumen.reportSleepTimerFired();
+        }
+      }).catch(() => {});
+    },
     openSettings: openSleepTimerSettings
   });
   if (typeof window.lumen.onSleepTimerCommand === "function") {
@@ -2988,6 +2999,8 @@ async function initLicensingEngine() {
 }
 
 function showProModal() {
+  // LUMEN 4.3: the karaoke popover must not stay open (and keep Tab) under the modal
+  if (karaoke && karaoke.isOpen()) karaoke.close({ keepFocus: true });
   const modal = $("proModal");
   if (modal) modal.style.display = "flex";
 }
@@ -3170,9 +3183,13 @@ try {
       lrclibHeaders,
       onSpotifyPolicy: (code, source) => handleSpotifyPolicyError(code, source),
       useSystemMedia: () => useSystemMediaInstead(), // free accounts: LUMEN follows the Spotify app itself
-      isPointerHeld: () => !!everywherePointerIn || toastHoldsPointer || !!(window.LumenLyricCard && window.LumenLyricCard.isOpen()),
+      isPointerHeld: () => !!everywherePointerIn || toastHoldsPointer || !!(window.LumenLyricCard && window.LumenLyricCard.isOpen()) ||
+        !!(karaoke && karaoke.isOpen()), // LUMEN 4.3 — Karaoke popover
       // 4.2 integration: one overlay at a time, and a chosen song re-arms "End of this song"
-      onOpen: () => { if (window.LumenLyricCard && window.LumenLyricCard.isOpen()) window.LumenLyricCard.closeMenu({ keepFocus: true }); },
+      onOpen: () => {
+        if (window.LumenLyricCard && window.LumenLyricCard.isOpen()) window.LumenLyricCard.closeMenu({ keepFocus: true });
+        if (karaoke && karaoke.isOpen()) karaoke.close({ keepFocus: true }); // LUMEN 4.3 — Karaoke
+      },
       onPlayChosen: () => { if (sleepTimer && sleepTimer.trackChosen) sleepTimer.trackChosen(); }
     });
   }
@@ -3219,11 +3236,13 @@ function setupLyricCard() {
       canOpen: () => (settings.mode || "desktop") !== "pill" && $("proModal")?.style.display !== "flex" && !(searchPalette && searchPalette.isOpen()),
       // The click-through Everywhere overlay takes the mouse while the menu is open...
       holdPointer: () => {
+        if (karaoke && karaoke.isOpen()) karaoke.close({ keepFocus: true }); // LUMEN 4.3: one overlay at a time
         if (settings.mode === "everywhere") window.lumen.setIgnoreMouse(false);
       },
       // ...and gives it back after, unless the pointer is on the HUD or an action toast
       releasePointer: () => {
         if (searchPalette && searchPalette.isOpen()) return; // the palette still needs the mouse
+        if (karaoke && karaoke.isOpen()) return; // LUMEN 4.3 — Karaoke popover
         if (settings.mode === "everywhere" && settings.clickThrough && !everywherePointerIn && !toastHoldsPointer) {
           window.lumen.setIgnoreMouse(true);
         }
@@ -3236,6 +3255,53 @@ function setupLyricCard() {
 
 setupLyricCard();
 // ---------------- end LUMEN 4.2 — Lyric card ----------------
+
+// ----------------------------------------------------
+// LUMEN 4.3 — Karaoke (Lite, macOS 14.2+) (src/karaoke.js)
+// ----------------------------------------------------
+// The 🎤 button (player controls + Everywhere HUD, shown only where main says karaoke is
+// supported) and its popover. Main owns the helper; this hands the popover LUMEN's
+// state: the music service, one overlay at a time, and the Everywhere mouse handling.
+let karaoke = null;
+
+function setupKaraoke() {
+  if (!window.LumenKaraoke || !window.lumen) return;
+  try {
+    karaoke = window.LumenKaraoke.create({
+      lumen: window.lumen,
+      getMode: () => settings.mode || "desktop",
+      getService: () => activeMusicService,
+      toast,
+      canOpen: () => (settings.mode || "desktop") !== "pill" && $("proModal")?.style.display !== "flex",
+      // Every key belongs to the open search palette: V doesn't open the popover over it
+      isKeyBlocked: () => !!(searchPalette && searchPalette.isOpen()),
+      // One overlay at a time: the search palette and the lyric card menu close first, and
+      // give focus back to where it was, so Esc on the popover returns there too
+      closeOthers: () => {
+        if (searchPalette && searchPalette.isOpen()) searchPalette.close();
+        if (window.LumenLyricCard && window.LumenLyricCard.isOpen()) window.LumenLyricCard.closeMenu();
+      },
+      // The click-through Everywhere overlay takes the mouse while the popover is open...
+      holdPointer: () => {
+        if (settings.mode === "everywhere") window.lumen.setIgnoreMouse(false);
+      },
+      // ...and gives it back after, unless something else still needs it
+      releasePointer: () => {
+        if (searchPalette && searchPalette.isOpen()) return;
+        if (window.LumenLyricCard && window.LumenLyricCard.isOpen()) return;
+        if (settings.mode === "everywhere" && settings.clickThrough && !everywherePointerIn && !toastHoldsPointer) {
+          window.lumen.setIgnoreMouse(true);
+        }
+      }
+    });
+  } catch (err) {
+    console.warn("Karaoke unavailable:", err);
+    karaoke = null;
+  }
+}
+
+setupKaraoke();
+// ---------------- end LUMEN 4.3 — Karaoke ----------------
 
 // ----------------------------------------------------
 // INITIALIZATION

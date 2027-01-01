@@ -1086,6 +1086,9 @@
       secondary: snap.secondary,
       font: captureLyricFont(snap.style)
     };
+    // Take the mouse (and let another overlay close, returning focus) before noting where
+    // focus goes back to
+    if (host.holdPointer) host.holdPointer();
     const wasOpen = !!open;
     const restoreFocus = wasOpen ? open.restoreFocus : document.activeElement;
     const serial = ++renderSerial;
@@ -1119,7 +1122,6 @@
       thumb.classList.add("is-error");
     });
 
-    if (host.holdPointer) host.holdPointer();
     menu.hidden = false;
     menu.classList.remove("open");
     const box = menu.getBoundingClientRect();

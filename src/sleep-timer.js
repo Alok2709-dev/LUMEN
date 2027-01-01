@@ -331,7 +331,8 @@
   // ----------------------------------------------------
   // deps: now(), getPlayback() -> snapshot, refreshPlayback() -> Promise<snapshot>,
   //       pause() -> Promise<boolean> (the service's explicit pause), toast(text),
-  //       setDimmed(bool), report(state), render(state)
+  //       setDimmed(bool), report(state), render(state),
+  //       onFire(info, done) (optional; done resolves to "paused" | "idle" | "failed" | ...)
 
   function createController(deps = {}) {
     const now = typeof deps.now === "function" ? deps.now : () => Date.now();
@@ -347,7 +348,10 @@
       now,
       maxGapMs: deps.maxGapMs,
       onChange: (st) => publish(st),
-      onFire: (info) => { firing = handleFire(info); }
+      onFire: (info) => {
+        firing = handleFire(info);
+        try { call("onFire", info, firing); } catch { /* a listener must not stop the timer */ }
+      }
     });
 
     function publish(st) {
@@ -515,6 +519,7 @@
       pause: deps.pause,
       toast: deps.toast,
       report: deps.report,
+      onFire: deps.onFire,
       isHidden: () => !!doc.hidden,
       render,
       setDimmed: (on) => { if (doc.body) doc.body.classList.toggle("sleep-dim", on); }

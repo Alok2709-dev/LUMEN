@@ -1,0 +1,486 @@
+/* ==========================================================================
+   LUMEN 4.3 — Karaoke (Lite, macOS 14.2+)
+   LUMEN by Alok Shukla
+   The 🎤 button (player controls and the Everywhere HUD) and its popover: on / off,
+   the Vocals slider, status and the error states. Same dark glass and accent
+   colours as the lyric card menu and the settings drawer.
+   ========================================================================== */
+
+/* ---- the 🎤 buttons ---- */
+.karaoke-btn {
+  position: relative;
+}
+
+.karaoke-btn[hidden] {
+  display: none !important;
+}
+
+.karaoke-btn .icon {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hud-btn.karaoke-btn .icon {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: none;
+}
+
+.karaoke-btn.active {
+  color: var(--primary-color);
+  background: rgba(var(--primary-rgb), 0.14);
+  box-shadow: 0 0 16px rgba(var(--primary-rgb), 0.35);
+}
+
+/* live dot while karaoke runs, amber pulse while it starts, red dot after an error */
+.karaoke-btn::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--primary-color);
+  box-shadow: 0 0 8px rgba(var(--primary-rgb), 0.9);
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+
+.hud-btn.karaoke-btn::after {
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+}
+
+.karaoke-btn.active::after,
+.karaoke-btn.is-starting::after,
+.karaoke-btn.has-error::after {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.karaoke-btn.is-starting::after {
+  animation: kp-pulse 1s ease-in-out infinite;
+}
+
+.karaoke-btn.has-error::after {
+  background: #ff5a5f;
+  box-shadow: 0 0 8px rgba(255, 90, 95, 0.8);
+}
+
+.karaoke-btn:focus-visible,
+.kp-switch:focus-visible,
+.kp-btn:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+@keyframes kp-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+/* ---- the popover ---- */
+.karaoke-pop {
+  --kp-arrow-x: 150px;
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1200; /* with the lyric card menu: over the drawer and toasts, under the Pro modal */
+  width: 300px;
+  max-width: calc(100vw - 20px);
+  padding: 14px 14px 12px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(30, 23, 32, 0.97) 0%, rgba(16, 12, 18, 0.98) 100%);
+  backdrop-filter: blur(28px) saturate(1.2);
+  -webkit-backdrop-filter: blur(28px) saturate(1.2);
+  border: 1px solid rgba(var(--primary-rgb), 0.32);
+  box-shadow:
+    0 22px 60px rgba(0, 0, 0, 0.62),
+    0 0 0 1px rgba(0, 0, 0, 0.35),
+    0 0 34px rgba(var(--primary-rgb), 0.16);
+  color: #f7f3ed;
+  font-family: var(--font-body);
+  opacity: 0;
+  transform: translateY(6px) scale(0.97);
+  transform-origin: var(--kp-arrow-x) 100%;
+  transition: opacity 0.16s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  cursor: default;
+}
+
+.karaoke-pop[hidden] {
+  display: none;
+}
+
+.karaoke-pop.open {
+  opacity: 1;
+  transform: none;
+}
+
+.karaoke-pop.kp-below {
+  transform-origin: var(--kp-arrow-x) 0;
+}
+
+.karaoke-pop:focus {
+  outline: none;
+}
+
+/* little caret pointing at the 🎤 button */
+.karaoke-pop::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--kp-arrow-x) - 7px);
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  background: rgba(17, 13, 19, 0.98);
+  border-right: 1px solid rgba(var(--primary-rgb), 0.32);
+  border-bottom: 1px solid rgba(var(--primary-rgb), 0.32);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.karaoke-pop.kp-below::after {
+  bottom: auto;
+  top: -7px;
+  background: rgba(29, 22, 31, 0.98);
+  transform: rotate(225deg);
+}
+
+.karaoke-pop.kp-no-arrow::after {
+  display: none;
+}
+
+.kp-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.kp-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(var(--primary-rgb), 0.28), rgba(var(--secondary-rgb), 0.22));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: #fff;
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+
+.karaoke-pop.is-on .kp-badge {
+  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+  box-shadow: 0 0 22px rgba(var(--primary-rgb), 0.55);
+}
+
+.kp-mic-icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.kp-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.kp-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.kp-tag {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: var(--primary-color);
+  background: rgba(var(--primary-rgb), 0.14);
+  border: 1px solid rgba(var(--primary-rgb), 0.3);
+}
+
+.kp-status {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: rgba(247, 243, 237, 0.62);
+  overflow-wrap: anywhere;
+}
+
+.karaoke-pop.is-on .kp-status {
+  color: rgba(var(--primary-rgb), 1);
+}
+
+/* "+23 ms delay" stays on one line */
+.kp-nowrap {
+  white-space: nowrap;
+}
+
+/* ---- on / off switch ---- */
+.kp-switch {
+  flex: none;
+  position: relative;
+  width: 46px;
+  height: 26px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  padding: 0;
+}
+
+.kp-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #f7f3ed;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.kp-switch[aria-checked="true"] {
+  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+  border-color: transparent;
+  box-shadow: 0 0 14px rgba(var(--primary-rgb), 0.45);
+}
+
+.kp-switch[aria-checked="true"] .kp-knob {
+  transform: translateX(20px);
+}
+
+.kp-switch.is-starting .kp-knob {
+  animation: kp-pulse 1s ease-in-out infinite;
+}
+
+.kp-switch:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ---- vocals slider (left = 100 % vocals, right = 0 %) ---- */
+.kp-vocals {
+  margin-top: 14px;
+  padding: 11px 12px 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.kp-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.kp-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(247, 243, 237, 0.75);
+}
+
+.kp-value {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.kp-slider {
+  --kp-fill: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.kp-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background:
+    linear-gradient(90deg, var(--primary-color), var(--secondary-color)) 0 0 / var(--kp-fill) 100% no-repeat,
+    rgba(255, 255, 255, 0.12);
+}
+
+.kp-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--primary-color);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 12px rgba(var(--primary-rgb), 0.45);
+  transition: transform 0.15s ease;
+}
+
+.kp-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+
+.kp-slider:focus-visible {
+  outline: none;
+}
+
+.kp-slider:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.kp-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: rgba(247, 243, 237, 0.6); /* WCAG AA for small text on the popover */
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- error states ---- */
+.kp-error {
+  margin-top: 12px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: rgba(255, 90, 95, 0.08);
+  border: 1px solid rgba(255, 90, 95, 0.28);
+}
+
+.kp-error[hidden] {
+  display: none;
+}
+
+.kp-error-title {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffb4b6;
+}
+
+.kp-error-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(247, 243, 237, 0.8);
+}
+
+.kp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.kp-actions:not(:has(.kp-btn:not([hidden]))) {
+  display: none;
+}
+
+.kp-btn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: 700 12px/1 var(--font-body);
+  padding: 8px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.kp-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.kp-btn-primary {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+}
+
+.kp-btn-primary:hover {
+  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+  filter: brightness(1.08);
+}
+
+.kp-btn[hidden] {
+  display: none;
+}
+
+.kp-foot {
+  margin: 10px 2px 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgba(247, 243, 237, 0.6); /* WCAG AA for small text on the popover */
+}
+
+.kp-foot kbd {
+  font: 700 10px/1 var(--font-body);
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(247, 243, 237, 0.75);
+}
+
+/* ---- modes ---- */
+body.mode-pill .karaoke-btn,
+body.mode-pill .karaoke-pop {
+  display: none !important;
+}
+
+/* Small windows (800 x 560): a slightly tighter popover */
+@media (max-height: 600px) {
+  .karaoke-pop {
+    padding: 12px 12px 10px;
+  }
+
+  .kp-vocals {
+    margin-top: 10px;
+  }
+
+  .kp-foot {
+    margin-top: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .karaoke-pop,
+  .kp-knob,
+  .karaoke-btn::after {
+    transition: none;
+  }
+
+  .karaoke-btn.is-starting::after,
+  .kp-switch.is-starting .kp-knob {
+    animation: none;
+  }
+}

@@ -1,10 +1,28 @@
-# LUMEN 4.2 by Alok Shukla — "Search & Share" Edition
+# LUMEN 4.3 by Alok Shukla — "Sing-Along" Edition
 
 > A cinematic desktop music companion for Windows 10/11 and macOS featuring **Reel 3D Kinetic Lyrics**, the new **Cosmic Constellation** lyrics theme, **Chameleon album-art glow**, a **Dynamic Pill** around the MacBook notch, **Music-Reactive Screen Perimeter Glow**, **Transparent Fullscreen Overlay (Everywhere Mode)**, and **Spotify, Apple Music & zero-setup System Media** playback sync.
 
 Inspired by aesthetic Instagram Reels, LUMEN transforms your entire display into an immersive ambient music sanctuary.
 
 ---
+
+## 🆕 What's New in 4.3
+
+### 🎤 Karaoke (Lite, macOS 14.2+)
+
+Sing over the song you are already playing. Click the 🎤 button in the player controls (or in the Everywhere HUD), or press `V`, then turn **Karaoke** on.
+
+- LUMEN takes the audio of **Spotify**, **Apple Music**, or the app *System Media* is following, mutes that app's own output and plays a version with the centre of the stereo mix (where the lead vocal usually sits) removed. Bass is kept.
+- The **Vocals** slider goes from 100% (the original song) to 0% (no centre vocals). LUMEN remembers where you leave it. Karaoke itself always starts off.
+- The popover shows the app it is listening to and the extra audio delay (usually a few tens of ms; Bluetooth headphones add more).
+- The first time, macOS asks to let LUMEN record system audio. If you said no, the popover has a button that opens **System Settings ➔ Privacy & Security ➔ Screen & System Audio Recording**. Turn LUMEN on there, then quit and reopen LUMEN.
+- Stopping karaoke, changing the music service, closing LUMEN's window or quitting LUMEN gives the app its own sound back right away. When the sleep timer pauses the music, karaoke turns off too. The audio never leaves your Mac.
+
+**Honest limits**
+- **Mac only, macOS 14.2 or newer.** The button does not appear on Windows or older macOS.
+- This is simple centre cancellation, not AI vocal separation. How well it works **varies a lot from song to song**: vocal reverb, backing vocals and doubled vocals often stay, and centred instruments (kick, snare, lead guitar) get quieter too.
+- **Old mono recordings** (and mono mixes in general) can go almost **silent**, because everything in them is "centre". Slide Vocals back up for those songs.
+- Protected streams may not be captured. LUMEN then stops karaoke and says so.
 
 ## 🆕 What's New in 4.2
 
@@ -168,6 +186,8 @@ LUMEN/
 ├── win-taskbar.js      # Windows taskbar thumbnail buttons (Previous / Play-Pause / Next) and jump list
 ├── search-service.js   # 4.2 Search & Play: Spotify / Apple Music search + play, safe hand-off URLs
 ├── lyric-card-main.js  # 4.2 Lyric cards: validated copy to clipboard / save dialog
+├── mac-karaoke.js      # 4.3 Karaoke: owns the native helper, karaoke:* IPC (macOS 14.2+)
+├── native/mac-karaoke/ # 4.3 Karaoke helper (Swift, Core Audio process tap); build.sh ➔ build/native/lumen-karaoke
 ├── preload.js          # Secure Context Bridge exposing typed lumen API to renderer
 ├── package.json        # Dependencies & electron-builder installer configuration
 ├── README.md           # Documentation & beginner guide
@@ -184,6 +204,7 @@ LUMEN/
     ├── romanize.js / .css       # 4.2 Hinglish: Devanagari ➔ readable Latin (romanized) lyrics
     ├── lyric-card.js / .css     # 4.2 Lyric card renderer (canvas) and its menu
     ├── sleep-timer.js           # 4.2 Sleep timer state machine
+    ├── karaoke.js / .css        # 4.3 Karaoke: the 🎤 button and its popover (V)
     ├── chameleon.js    # Album-art palette extraction + smooth color morphing
     ├── pill.js         # Dynamic Pill mini player (notch island / top-center capsule)
     ├── pill.css        # Dynamic Pill + vinyl artwork styles
