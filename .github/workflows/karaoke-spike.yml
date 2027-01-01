@@ -1,0 +1,50 @@
+name: karaoke-spike (macOS tap test tool)
+
+on:
+  push:
+    branches: [claude/karaoke-spike]
+    paths:
+      - 'spikes/**'
+      - '.github/workflows/karaoke-spike.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcrun swiftc --version
+
+      - name: Build universal lumen-tap
+        run: spikes/karaoke-mac/build.sh
+
+      - name: Smoke test (no audio permission needed)
+        working-directory: spikes/karaoke-mac/build
+        run: |
+          lipo -info lumen-tap
+          codesign -dv lumen-tap 2>&1
+          echo "--- embedded Info.plist ---"
+          launchctl plist __TEXT,__info_plist lumen-tap || otool -s __TEXT __info_plist lumen-tap | head -5
+          ./lumen-tap --help
+          ./lumen-tap --version
+          ./lumen-tap list || echo "list failed on the runner (not fatal)"
+
+      - name: Zip (keeps the executable bit)
+        working-directory: spikes/karaoke-mac/build
+        run: ditto -c -k --keepParent lumen-tap lumen-tap.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lumen-tap-macos
+          path: |
+            spikes/karaoke-mac/build/lumen-tap.zip
+            spikes/karaoke-mac/README.md
+          if-no-files-found: error
